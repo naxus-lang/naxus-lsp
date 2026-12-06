@@ -1,0 +1,54 @@
+{
+  "name": "naxus",
+  "displayName": "naxus",
+  "description": "naxus (.nx) — LSP 診断",
+  "version": "0.1.0",
+  "publisher": "naxus-lang",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Programming Languages"],
+  "activationEvents": [
+    "onLanguage:naxus"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "naxus",
+        "aliases": ["naxus", "nx"],
+        "extensions": [".nx"]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "naxus",
+        "scopeName": "source.naxus",
+        "path": "./syntaxes/naxus.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "naxus",
+      "properties": {
+        "naxus.languageServerPath": {
+          "type": "string",
+          "default": "",
+          "description": "naxus-lsp バイナリのパス（空なら拡張同梱または PATH の naxus-lsp）"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.0"
+  }
+}

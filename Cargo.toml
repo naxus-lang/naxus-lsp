@@ -1,0 +1,14 @@
+[package]
+name = "naxus-lsp"
+version = "0.1.0"
+edition = "2024"
+description = "Language Server for naxus (.nx)"
+
+[[bin]]
+name = "naxus-lsp"
+path = "src/main.rs"
+
+[dependencies]
+naxus-syntax = { git = "https://github.com/naxus-lang/naxus-compiler.git", tag = "naxus-syntax-v0.1.0" }
+tokio = { version = "1", features = ["io-std", "macros", "rt-multi-thread"] }
+tower-lsp = "0.20"

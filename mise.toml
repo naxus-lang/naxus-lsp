@@ -1,0 +1,10 @@
+[tools]
+rust = { version = "1.88.0", bump = false }
+
+[tasks.build]
+description = "naxus-lsp をビルド"
+run = "cargo build"
+
+[tasks.check]
+description = "cargo check"
+run = "cargo check"
