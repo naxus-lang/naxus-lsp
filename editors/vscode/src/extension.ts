@@ -29,7 +29,12 @@ export function activate(context: ExtensionContext): void {
   };
 
   client = new LanguageClient("naxus-lsp", "naxus Language Server", serverOptions, clientOptions);
-  context.subscriptions.push(client.start());
+  context.subscriptions.push({
+    dispose: () => {
+      void client?.stop();
+    },
+  });
+  void client.start();
 }
 
 export function deactivate(): Promise<void> | undefined {
