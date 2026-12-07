@@ -9,6 +9,7 @@ name = "naxus-lsp"
 path = "src/main.rs"
 
 [dependencies]
-naxus-syntax = { git = "https://github.com/naxus-lang/naxus-compiler.git", tag = "naxus-syntax-v0.1.0" }
+# 推奨レイアウト: naxus-docs/design/dev-setup.md（sibling の naxus-compiler）
+naxus-syntax = { path = "../naxus-compiler/crates/naxus-syntax" }
 tokio = { version = "1", features = ["io-std", "macros", "rt-multi-thread"] }
 tower-lsp = "0.20"

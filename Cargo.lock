@@ -331,7 +331,6 @@ dependencies = [
 [[package]]
 name = "naxus-syntax"
 version = "0.1.0"
-source = "git+https://github.com/naxus-lang/naxus-compiler.git?tag=naxus-syntax-v0.1.0#ad32438633b7754d9ac34234713dc7a32757214b"
 
 [[package]]
 name = "once_cell"
