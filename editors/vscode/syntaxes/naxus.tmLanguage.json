@@ -5,6 +5,7 @@
   "patterns": [
     { "include": "#comments" },
     { "include": "#keywords" },
+    { "include": "#types" },
     { "include": "#strings" },
     { "include": "#numbers" }
   ],
@@ -21,15 +22,30 @@
       "patterns": [
         {
           "name": "keyword.control.naxus",
-          "match": "\\b(import|from|class|constructor|private|if|else|for|return|let|this)\\b"
+          "match": "\\b(import|from|struct|class|constructor|private|extern|if|else|for|return|let|this|new)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.naxus",
+          "match": "\\b(double|string|native)\\b"
         }
       ]
     },
     "strings": {
       "patterns": [
         {
-          "name": "string.quoted.single.naxus",
-          "match": "'[^']*'"
+          "name": "string.quoted.double.naxus",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.naxus",
+              "match": "\\\\."
+            }
+          ]
         }
       ]
     },

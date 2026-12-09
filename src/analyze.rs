@@ -225,14 +225,43 @@ mod tests {
 
     #[test]
     fn find_examples_main() {
-        let compiler = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../naxus-compiler/examples/main.nx");
-        if !compiler.is_file() {
+        assert_example_project_clean("examples/main.nx");
+    }
+
+    #[test]
+    fn find_examples_struct() {
+        assert_example_project_clean("examples/struct/main.nx");
+    }
+
+    #[test]
+    fn find_examples_map() {
+        assert_example_project_clean("examples/map/main.nx");
+    }
+
+    #[test]
+    fn find_examples_kv() {
+        assert_example_project_clean("examples/kv/main.nx");
+    }
+
+    #[test]
+    fn syntax_parse_error_in_buffer() {
+        let path = PathBuf::from("/tmp/bad-syntax.nx");
+        let src = "class App { run() { return +; } }\n";
+        let diags = analyze_source_text(&path, src);
+        assert_eq!(diags.len(), 1, "{diags:?}");
+        assert!(diags[0].message.contains("式"), "{}", diags[0].message);
+    }
+
+    fn assert_example_project_clean(rel: &str) {
+        let entry = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../naxus-compiler/")
+            .join(rel);
+        if !entry.is_file() {
             return;
         }
-        let root = find_project_root(&compiler).expect("examples has main.nx");
-        assert!(root.join("main.nx").is_file());
-        let diags = analyze_project(&root.join("main.nx"));
-        assert!(diags.is_empty(), "{diags:?}");
+        let root = find_project_root(&entry).expect("project root");
+        assert!(root.join(MAIN_NX).is_file());
+        let diags = analyze_project(&root.join(MAIN_NX));
+        assert!(diags.is_empty(), "{rel}: {diags:?}");
     }
 }

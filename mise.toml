@@ -8,3 +8,7 @@ run = "cargo build"
 [tasks.check]
 description = "cargo check"
 run = "cargo check"
+
+[tasks.test]
+description = "cargo test（sibling コンパイラ examples 連携あり）"
+run = "cargo test"

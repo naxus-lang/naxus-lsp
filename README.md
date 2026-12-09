@@ -2,7 +2,7 @@
 
 [naxus-lang](https://github.com/naxus-lang) の **Language Server**（`.nx`）。設計は [naxus-docs `adr/lsp`](https://github.com/naxus-lang/naxus-docs/tree/main/adr/lsp)。
 
-診断は **`naxus-syntax`** のみから取得する（[`adr/lsp/0001`](https://github.com/naxus-lang/naxus-docs/blob/main/adr/lsp/0001-diagnostics-from-naxus-syntax.md) — parser を LSP 側に複製しない）。**開発用 `Cargo.toml` は sibling の [`naxus-compiler`](../naxus-compiler) を `path` 依存**にしており、コンパイラと同じ意味解析（例: `string` MVP）がそのまま赤波線に出る。単体 clone 時は `path` を Git タグ（例: `naxus-syntax-v0.1.0`）に差し替える。
+診断は **`naxus-syntax`** のみから取得する（[`adr/lsp/0001`](https://github.com/naxus-lang/naxus-docs/blob/main/adr/lsp/0001-diagnostics-from-naxus-syntax.md) — parser を LSP 側に複製しない）。**開発用 `Cargo.toml` は sibling の [`naxus-compiler`](../naxus-compiler) を `path` 依存**にしており、コンパイラと同じ意味解析（`struct` / **`new Map`・`new Point`** / 組み込み `Kv` / [所有権 MVP](https://github.com/naxus-lang/naxus-docs/blob/main/adr/compiler/0013-ownership-static-check-mvp.md) など）がそのまま赤波線に出る。単体 clone 時は `path` を Git タグ（例: `naxus-syntax-v0.1.0`）に差し替える。
 
 MVP は **赤波線（`textDocument/publishDiagnostics`）** のみ（補完・定義ジャンプは未実装）。
 
