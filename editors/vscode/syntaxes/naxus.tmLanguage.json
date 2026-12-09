@@ -4,6 +4,7 @@
   "scopeName": "source.naxus",
   "patterns": [
     { "include": "#comments" },
+    { "include": "#decorators" },
     { "include": "#keywords" },
     { "include": "#types" },
     { "include": "#strings" },
@@ -15,6 +16,18 @@
         {
           "name": "comment.line.double-slash.naxus",
           "match": "//.*$"
+        }
+      ]
+    },
+    "decorators": {
+      "patterns": [
+        {
+          "name": "keyword.other.decorator.builtin.naxus",
+          "match": "@decorator\\(\\)"
+        },
+        {
+          "name": "entity.name.function.decorator.naxus",
+          "match": "@[A-Za-z_]\\w*"
         }
       ]
     },
