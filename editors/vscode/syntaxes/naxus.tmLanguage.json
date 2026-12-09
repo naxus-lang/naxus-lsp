@@ -6,6 +6,7 @@
     { "include": "#comments" },
     { "include": "#decorators" },
     { "include": "#keywords" },
+    { "include": "#builtins" },
     { "include": "#types" },
     { "include": "#strings" },
     { "include": "#numbers" }
@@ -35,15 +36,27 @@
       "patterns": [
         {
           "name": "keyword.control.naxus",
-          "match": "\\b(import|from|struct|class|constructor|private|extern|if|else|for|return|let|this|new)\\b"
+          "match": "\\b(import|from|struct|class|constructor|private|extern|if|else|for|return|let|this|new|true|false|null)\\b"
         }
       ]
     },
     "types": {
       "patterns": [
         {
+          "name": "storage.type.generic.naxus",
+          "match": "\\b(List|Map)\\s*(?=<)"
+        },
+        {
           "name": "storage.type.naxus",
-          "match": "\\b(double|string|native)\\b"
+          "match": "\\b(double|int|boolean|string|native)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.class.builtin.naxus",
+          "match": "\\b(Json|Http|Kv|console)\\b"
         }
       ]
     },

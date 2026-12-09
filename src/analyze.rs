@@ -244,6 +244,11 @@ mod tests {
     }
 
     #[test]
+    fn find_examples_http() {
+        assert_example_project_clean("examples/http/main.nx");
+    }
+
+    #[test]
     fn syntax_parse_error_in_buffer() {
         let path = PathBuf::from("/tmp/bad-syntax.nx");
         let src = "class App { run() { return +; } }\n";
