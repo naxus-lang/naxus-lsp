@@ -66,7 +66,7 @@ pub fn analyze_project(main_nx: &Path) -> Vec<ProjectDiagnostic> {
         }
     };
 
-    let di = match resolve(&program) {
+    let mut di = match resolve(&program) {
         Ok(d) => d,
         Err(msg) => {
             out.push(parse_plain_error(&msg));
@@ -74,7 +74,7 @@ pub fn analyze_project(main_nx: &Path) -> Vec<ProjectDiagnostic> {
         }
     };
 
-    if let Err(d) = check(&di) {
+    if let Err(d) = check(&mut di) {
         out.push(ProjectDiagnostic::from_syntax_diagnostic(
             &d,
             main_nx.parent(),
@@ -246,6 +246,51 @@ mod tests {
     #[test]
     fn find_examples_http() {
         assert_example_project_clean("examples/http/main.nx");
+    }
+
+    #[test]
+    fn find_examples_pg() {
+        assert_example_project_clean("examples/pg/main.nx");
+    }
+
+    #[test]
+    fn find_examples_pg_http() {
+        assert_example_project_clean("examples/pg-http/main.nx");
+    }
+
+    #[test]
+    fn find_examples_json_list() {
+        assert_example_project_clean("examples/json-list/main.nx");
+    }
+
+    #[test]
+    fn find_examples_projection() {
+        assert_example_project_clean("examples/projection/main.nx");
+    }
+
+    #[test]
+    fn find_examples_object() {
+        assert_example_project_clean("examples/object/main.nx");
+    }
+
+    #[test]
+    fn find_examples_generics() {
+        assert_example_project_clean("examples/generics/main.nx");
+    }
+
+    #[test]
+    fn find_examples_tuple() {
+        assert_example_project_clean("examples/tuple/main.nx");
+    }
+
+    #[test]
+    fn find_examples_generic_factory() {
+        assert_example_project_clean("examples/generic-factory/main.nx");
+    }
+
+    #[test]
+    fn find_examples_di_scopes() {
+        assert_example_project_clean("examples/di-scopes/main.nx");
     }
 
     #[test]

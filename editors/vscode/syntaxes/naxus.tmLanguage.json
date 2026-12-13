@@ -36,7 +36,7 @@
       "patterns": [
         {
           "name": "keyword.control.naxus",
-          "match": "\\b(import|from|struct|class|constructor|private|extern|if|else|for|return|let|this|new|true|false|null)\\b"
+          "match": "\\b(import|from|struct|class|object|namespace|constructor|private|extern|function|if|else|for|return|let|this|new|true|false|null)\\b"
         }
       ]
     },
@@ -66,6 +66,17 @@
           "name": "string.quoted.double.naxus",
           "begin": "\"",
           "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.naxus",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.naxus",
+          "begin": "'",
+          "end": "'",
           "patterns": [
             {
               "name": "constant.character.escape.naxus",
