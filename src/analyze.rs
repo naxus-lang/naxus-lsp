@@ -1,10 +1,8 @@
 //! `naxus-syntax` から LSP 用診断を集める。
 
+use naxus_syntax::parse_source_file;
 use std::path::{Path, PathBuf};
-use naxus_syntax::{check, load_program, parse_source_file, resolve};
-use tower_lsp::lsp_types::{
-    Diagnostic, DiagnosticSeverity, Position, Range, Url,
-};
+use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range, Url};
 
 const MAIN_NX: &str = "main.nx";
 
@@ -58,23 +56,13 @@ pub fn analyze_project(main_nx: &Path) -> Vec<ProjectDiagnostic> {
         }
     };
 
-    let program = match load_program(&main_nx) {
-        Ok(p) => p,
-        Err(msg) => {
-            out.push(parse_plain_error(&msg));
-            return out;
-        }
-    };
-
-    let mut di = match resolve(&program) {
-        Ok(d) => d,
-        Err(msg) => {
-            out.push(parse_plain_error(&msg));
-            return out;
-        }
-    };
-
-    if let Err(d) = check(&mut di) {
+    let result = naxus_syntax::diagnostic::analyze_file(&main_nx, |d| {
+        out.push(ProjectDiagnostic::from_syntax_diagnostic(
+            d,
+            main_nx.parent(),
+        ));
+    });
+    if let Err(d) = result {
         out.push(ProjectDiagnostic::from_syntax_diagnostic(
             &d,
             main_nx.parent(),
@@ -90,6 +78,7 @@ pub fn analyze_source_text(path: &Path, source: &str) -> Vec<ProjectDiagnostic> 
         Ok(_) => Vec::new(),
         Err((line, msg)) => vec![ProjectDiagnostic {
             file: path.to_path_buf(),
+            severity: DiagnosticSeverity::ERROR,
             line: (line > 0).then_some(line as u32),
             column: None,
             message: msg.to_string(),
@@ -100,6 +89,7 @@ pub fn analyze_source_text(path: &Path, source: &str) -> Vec<ProjectDiagnostic> 
 #[derive(Debug, Clone)]
 pub struct ProjectDiagnostic {
     pub file: PathBuf,
+    pub severity: DiagnosticSeverity,
     pub line: Option<u32>,
     pub column: Option<u32>,
     pub message: String,
@@ -109,16 +99,14 @@ impl ProjectDiagnostic {
     fn opaque(path: &Path, message: String) -> Self {
         Self {
             file: path.to_path_buf(),
+            severity: DiagnosticSeverity::ERROR,
             line: None,
             column: None,
             message,
         }
     }
 
-    fn from_syntax_diagnostic(
-        d: &naxus_syntax::Diagnostic,
-        fallback_dir: Option<&Path>,
-    ) -> Self {
+    fn from_syntax_diagnostic(d: &naxus_syntax::Diagnostic, fallback_dir: Option<&Path>) -> Self {
         let file = d
             .file
             .clone()
@@ -126,6 +114,10 @@ impl ProjectDiagnostic {
             .unwrap_or_else(|| PathBuf::from(MAIN_NX));
         Self {
             file,
+            severity: match d.severity {
+                naxus_syntax::DiagnosticSeverity::Warning => DiagnosticSeverity::WARNING,
+                naxus_syntax::DiagnosticSeverity::Error => DiagnosticSeverity::ERROR,
+            },
             line: d.line,
             column: d.column,
             message: d.message.clone(),
@@ -133,49 +125,10 @@ impl ProjectDiagnostic {
     }
 }
 
-fn parse_plain_error(msg: &str) -> ProjectDiagnostic {
-    if let Some(parsed) = parse_path_line_message(msg) {
-        return parsed;
-    }
-    ProjectDiagnostic {
-        file: PathBuf::from(MAIN_NX),
-        line: None,
-        column: None,
-        message: msg.to_string(),
-    }
-}
-
-/// `…/foo.nx:line: メッセージ` または `…/foo.nx: メッセージ`
-fn parse_path_line_message(msg: &str) -> Option<ProjectDiagnostic> {
-    let anchor = ".nx:";
-    let pos = msg.find(anchor)?;
-    let path = PathBuf::from(msg[..pos + 3].trim());
-    let mut rest = msg[pos + 4..].trim();
-    if let Some(stripped) = rest.strip_prefix(':') {
-        rest = stripped.trim();
-    }
-    if let Some((line_str, message)) = rest.split_once(':') {
-        if let Ok(line) = line_str.trim().parse::<u32>() {
-            return Some(ProjectDiagnostic {
-                file: path,
-                line: Some(line),
-                column: None,
-                message: message.trim().to_string(),
-            });
-        }
-    }
-    Some(ProjectDiagnostic {
-        file: path,
-        line: None,
-        column: None,
-        message: rest.to_string(),
-    })
-}
-
 pub fn to_lsp_diagnostic(d: &ProjectDiagnostic) -> Diagnostic {
     Diagnostic {
         range: project_range(d),
-        severity: Some(DiagnosticSeverity::ERROR),
+        severity: Some(d.severity),
         code: None,
         code_description: None,
         source: Some("naxus".to_string()),
@@ -188,12 +141,23 @@ pub fn to_lsp_diagnostic(d: &ProjectDiagnostic) -> Diagnostic {
 
 fn project_range(d: &ProjectDiagnostic) -> Range {
     let line = d.line.unwrap_or(1).saturating_sub(1);
-    let col = d.column.unwrap_or(1).saturating_sub(1);
+    let scalar = d.column.unwrap_or(1).saturating_sub(1) as usize;
+    let text = std::fs::read_to_string(&d.file).unwrap_or_default();
+    let source = text.lines().nth(line as usize).unwrap_or("");
+    let col = source
+        .chars()
+        .take(scalar)
+        .map(char::len_utf16)
+        .sum::<usize>() as u32;
+    let width = source.chars().nth(scalar).map_or(1, char::len_utf16) as u32;
     Range {
-        start: Position { line, character: col },
+        start: Position {
+            line,
+            character: col,
+        },
         end: Position {
             line,
-            character: col.saturating_add(1),
+            character: col + width,
         },
     }
 }
@@ -218,9 +182,42 @@ mod tests {
     #[test]
     fn parse_load_style_error() {
         let msg = "/tmp/main.nx:4: 式を書いてください";
-        let d = parse_path_line_message(msg).expect("parse");
+        let d = naxus_syntax::Diagnostic::from_loader(msg.into());
         assert_eq!(d.line, Some(4));
         assert!(d.message.contains("式"));
+    }
+
+    #[test]
+    fn imported_diagnostics_use_utf16_and_keep_warning_severity() {
+        let root = std::env::temp_dir().join(format!("nx-lsp-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        let service = root.join("service.nx");
+        std::fs::write(&main,"import { Service } from './service.nx'; class App { constructor(private s: Service) {} run(){return 0.0;} }").unwrap();
+        let prefix = r#"class Service { test(): void { console.log("日本語😀"); "#;
+        std::fs::write(&service, format!(r#"{prefix}let x: int = "error"; }} }}"#)).unwrap();
+        let result = analyze_project(&main);
+        assert_eq!(result.len(), 1, "{result:?}");
+        assert_eq!(result[0].file, service.canonicalize().unwrap());
+        let diag = to_lsp_diagnostic(&result[0]);
+        assert_eq!(
+            diag.range.start.character,
+            prefix.encode_utf16().count() as u32
+        );
+        assert_eq!(diag.severity, Some(DiagnosticSeverity::ERROR));
+        std::fs::write(root.join("tag.nx"), "@decorator() class Tag {}").unwrap();
+        std::fs::write(
+            &service,
+            "import { Tag } from './tag.nx'; @Tag() class Service {}",
+        )
+        .unwrap();
+        let result = analyze_project(&main);
+        assert_eq!(result.len(), 1);
+        assert_eq!(
+            to_lsp_diagnostic(&result[0]).severity,
+            Some(DiagnosticSeverity::WARNING)
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
