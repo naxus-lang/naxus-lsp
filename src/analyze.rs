@@ -427,6 +427,72 @@ mod tests {
     }
 
     #[test]
+    fn native_handles_use_shared_ownership_diagnostics() {
+        for example in [
+            "io",
+            "io/fallback",
+            "io/pcm",
+            "compiler-mini/file",
+            "cqrs-strict/export",
+        ] {
+            assert_example_project_clean(&format!("examples/{example}/main.nx"));
+        }
+        let root = std::env::temp_dir().join(format!("nx-lsp-io-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        let ffi = root.join("test-ffi.nx");
+        let holder = root.join("pair.nx");
+        let fixture =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../naxus-compiler/scripts/io");
+        let decl = std::fs::read_to_string(fixture.join("test-ffi.nx"))
+            .unwrap()
+            .replace("stdlib/io/native-resource", "./native-resource.nx");
+        std::fs::copy(
+            fixture.join("../../stdlib/io/native-resource.nx"),
+            root.join("native-resource.nx"),
+        )
+        .unwrap();
+        let object = std::fs::read_to_string(fixture.join("pair.nx")).unwrap();
+        let app = "import { Pair } from './pair.nx'; import { test_new } from './test-ffi.nx';
+class App { run() { let a = new Pair { first: test_new(1), last: test_new(2) };
+let b = a; console.log(b.id()); return 0.0; } }";
+        std::fs::write(&main, app).unwrap();
+        std::fs::write(&ffi, &decl).unwrap();
+        std::fs::write(&holder, &object).unwrap();
+        assert!(analyze_project(&main).is_empty());
+        for (path, before, after, message) in [
+            (&main, "b.id()", "a.id()", "移動済み"),
+            (
+                &holder,
+                "test_id(this.first)",
+                "other_id(this.first)",
+                "NativeHandle<Other>",
+            ),
+            (
+                &holder,
+                "return test_id",
+                "test_drop(this.first); return test_id",
+                "直接呼び出せません",
+            ),
+            (
+                &ffi,
+                "test_drop(probe: NativeHandle<Probe>",
+                "test_drop(probe: native",
+                "解放関数",
+            ),
+        ] {
+            let original = std::fs::read_to_string(path).unwrap();
+            std::fs::write(path, original.replace(before, after)).unwrap();
+            let diagnostics = analyze_project(&main);
+            assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+            assert!(diagnostics[0].message.contains(message), "{diagnostics:?}");
+            assert_eq!(diagnostics[0].file, path.canonicalize().unwrap());
+            std::fs::write(path, original).unwrap();
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn decimal_example_checks_rounding_and_typed_errors() {
         assert_example_project_clean("examples/decimal/main.nx");
     }
