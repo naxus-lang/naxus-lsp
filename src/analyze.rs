@@ -291,6 +291,40 @@ mod tests {
     }
 
     #[test]
+    fn enum_patterns_use_the_shared_checker_and_utf16_offsets() {
+        assert_example_project_clean("examples/enums/main.nx");
+        let root = std::env::temp_dir().join(format!("nx-lsp-enums-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        std::fs::write(root.join("mode.nx"), "enum Mode { All; Title(string); }").unwrap();
+        let prefix = r#"    let note = "記事𠮷"; "#;
+        for (stmt, mark, reason) in [
+            ("match (Mode.All) { .All => {} }", "match", ".Title"),
+            (
+                "match (Mode.All) { .Title(s) => {} .Title(_) => {} }",
+                "Title(_)",
+                "重複",
+            ),
+            ("match (Mode.All) { .Unknown => {} }", "Unknown", "未知"),
+            ("let x = Mode.Title(42);", "Title", "string"),
+        ] {
+            let line = format!("{prefix}{stmt}");
+            std::fs::write(&main,format!("import {{ Mode }} from './mode.nx';\nclass App {{ run() {{\n{line}\nreturn 0.0; }} }}")).unwrap();
+            let diags = analyze_project(&main);
+            assert_eq!(diags.len(), 1, "{diags:?}");
+            let d = to_lsp_diagnostic(&diags[0]);
+            assert!(d.message.contains(reason), "{d:?}");
+            assert_eq!(d.range.start.line, 2);
+            assert_eq!(
+                d.range.start.character as usize,
+                line[..line.find(mark).unwrap()].encode_utf16().count(),
+                "{d:?}"
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn generic_methods_report_the_call_or_the_specific_body_error() {
         assert_example_project_clean("examples/generic-methods/main.nx");
         let root = std::env::temp_dir().join(format!("nx-lsp-generics-{}", std::process::id()));

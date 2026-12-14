@@ -35,6 +35,14 @@
     "keywords": {
       "patterns": [
         {
+          "name": "storage.type.enum.naxus",
+          "match": "\\benum(?=\\s+[A-Za-z_]\\w*\\s*\\{)"
+        },
+        {
+          "name": "keyword.control.match.naxus",
+          "match": "(?<![.\\w])match(?=\\s*\\([^;{}]*\\)\\s*\\{)"
+        },
+        {
           "name": "keyword.control.naxus",
           "match": "\\b(import|from|struct|class|object|namespace|constructor|private|extern|function|if|else|for|return|let|this|new|true|false|null)\\b"
         }
