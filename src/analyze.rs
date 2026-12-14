@@ -291,6 +291,37 @@ mod tests {
     }
 
     #[test]
+    fn string_methods_use_utf16_diagnostic_columns() {
+        assert_example_project_clean("examples/strings/main.nx");
+        let root = std::env::temp_dir().join(format!("nx-lsp-strings-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        let prefix = r#"    let value = "記事𠮷"."#;
+        for (call, reason) in [
+            ("substring(0, 4)", "範囲外"),
+            ("scalarIndex(true)", "int"),
+            ("indexOf(0)", "string"),
+        ] {
+            std::fs::write(
+                &main,
+                format!("class App {{ run() {{\n{prefix}{call};\nreturn 0.0; }} }}"),
+            )
+            .unwrap();
+            let diags = analyze_project(&main);
+            assert_eq!(diags.len(), 1, "{diags:?}");
+            let d = to_lsp_diagnostic(&diags[0]);
+            assert!(d.message.contains(reason), "{d:?}");
+            assert_eq!(d.range.start.line, 1);
+            assert_eq!(
+                d.range.start.character as usize,
+                prefix.encode_utf16().count(),
+                "{d:?}"
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn enum_patterns_use_the_shared_checker_and_utf16_offsets() {
         assert_example_project_clean("examples/enums/main.nx");
         let root = std::env::temp_dir().join(format!("nx-lsp-enums-{}", std::process::id()));
