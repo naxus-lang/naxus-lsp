@@ -291,6 +291,16 @@ mod tests {
     }
 
     #[test]
+    fn decimal_example_checks_rounding_and_typed_errors() {
+        assert_example_project_clean("examples/decimal/main.nx");
+    }
+
+    #[test]
+    fn numeric_example_uses_shared_width_and_shift_semantics() {
+        assert_example_project_clean("examples/numeric/main.nx");
+    }
+
+    #[test]
     fn compiler_mini_uses_shared_return_and_string_semantics() {
         assert_example_project_clean("examples/compiler-mini/main.nx");
     }
