@@ -291,6 +291,32 @@ mod tests {
     }
 
     #[test]
+    fn array_examples_and_borrow_diagnostics() {
+        assert_example_project_clean("examples/arrays/main.nx");
+        let root = std::env::temp_dir().join(format!("nx-lsp-arrays-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        for (stmt, expected) in [
+            ("let b: Array<int, 2> = a;", "一致しません"),
+            ("let b = [1, true];", "同じ型"),
+            ("let b = a[1];", "範囲外"),
+            ("let b = a.slice(0, 1); a[0] = 2;", "借用中"),
+        ] {
+            std::fs::write(
+                &main,
+                format!("class App {{ run() {{ let a = [1];\n{stmt}\nreturn 0.0; }} }}"),
+            )
+            .unwrap();
+            let diags = analyze_project(&main);
+            assert_eq!(diags.len(), 1, "{diags:?}");
+            let d = to_lsp_diagnostic(&diags[0]);
+            assert_eq!(d.range.start.line, 1, "{d:?}");
+            assert!(d.message.contains(expected), "{d:?}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn decimal_example_checks_rounding_and_typed_errors() {
         assert_example_project_clean("examples/decimal/main.nx");
     }

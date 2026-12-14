@@ -44,7 +44,7 @@
       "patterns": [
         {
           "name": "storage.type.generic.naxus",
-          "match": "\\b(List|Map)\\s*(?=<)"
+          "match": "\\b(List|Map|Array|Slice)\\s*(?=<)"
         },
         {
           "name": "storage.type.naxus",
