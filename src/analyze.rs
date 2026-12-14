@@ -291,6 +291,11 @@ mod tests {
     }
 
     #[test]
+    fn compiler_mini_uses_shared_return_and_string_semantics() {
+        assert_example_project_clean("examples/compiler-mini/main.nx");
+    }
+
+    #[test]
     fn cqrs_examples_use_shared_semantics() {
         for example in ["cqrs-basic", "cqrs", "cqrs-strict", "cqrs-strict/http"] {
             assert_example_project_clean(&format!("examples/{example}/main.nx"));
