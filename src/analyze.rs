@@ -291,6 +291,51 @@ mod tests {
     }
 
     #[test]
+    fn generic_methods_report_the_call_or_the_specific_body_error() {
+        assert_example_project_clean("examples/generic-methods/main.nx");
+        let root = std::env::temp_dir().join(format!("nx-lsp-generics-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        for (call, reason) in [
+            ("same(u8(1), 2)", "u8 と int"),
+            ("same<int,int>(1, 2)", "型引数は 1 個"),
+            ("empty()", "型引数を明示"),
+            ("add(true)", "呼び出し元"),
+        ] {
+            std::fs::write(
+                &main,
+                format!(
+                    "class App {{
+  same<T>(x:T, y:T):T {{return x;}}
+  empty<T>():List<T> {{return new List<T> {{}};}}
+  add<T>(x:T):T {{return x+x;}}
+  run() {{
+    let result = this.{call};
+    return 0.0;
+  }}
+}}"
+                ),
+            )
+            .unwrap();
+            let diags = analyze_project(&main);
+            assert_eq!(diags.len(), 1, "{diags:?}");
+            let d = to_lsp_diagnostic(&diags[0]);
+            assert!(d.message.contains(reason), "{d:?}");
+            if call == "add(true)" {
+                assert_eq!(d.range.start.line, 3, "{d:?}");
+                assert!(d.message.contains("main.nx:6:23"), "{d:?}");
+            } else {
+                assert_eq!(
+                    (d.range.start.line, d.range.start.character),
+                    (5, 22),
+                    "{d:?}"
+                );
+            }
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn array_examples_and_borrow_diagnostics() {
         assert_example_project_clean("examples/arrays/main.nx");
         let root = std::env::temp_dir().join(format!("nx-lsp-arrays-{}", std::process::id()));
