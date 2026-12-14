@@ -291,6 +291,44 @@ mod tests {
     }
 
     #[test]
+    fn cqrs_examples_use_shared_semantics() {
+        for example in ["cqrs-basic", "cqrs", "cqrs-strict", "cqrs-strict/http"] {
+            assert_example_project_clean(&format!("examples/{example}/main.nx"));
+        }
+    }
+
+    #[test]
+    fn class_dependency_error_points_to_imported_constructor() {
+        let root = std::env::temp_dir().join(format!("nx-lsp-di-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        let service = root.join("service.nx");
+        std::fs::write(&main, "import { Service } from './service.nx'; class App { constructor(private service: Service) {} run(){ return 0.0; } }").unwrap();
+        std::fs::write(
+            root.join("guard.nx"),
+            "@decorator() class Guard { compose(t: ClassRef) { t.allowDependencies(); } }",
+        )
+        .unwrap();
+        std::fs::write(root.join("store.nx"), "class Store {}").unwrap();
+        std::fs::write(
+            &service,
+            "import { Guard } from './guard.nx'; import { Store } from './store.nx';
+@Guard() class Service {
+ constructor(private store: Store) {}
+}",
+        )
+        .unwrap();
+        let result = analyze_project(&main);
+        assert_eq!(result.len(), 1, "{result:?}");
+        assert_eq!(result[0].file, service.canonicalize().unwrap());
+        let diag = to_lsp_diagnostic(&result[0]);
+        assert_eq!(diag.range.start.line, 2);
+        assert_eq!(diag.severity, Some(DiagnosticSeverity::ERROR));
+        assert!(diag.message.contains("App → Service → Store"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn syntax_parse_error_in_buffer() {
         let path = PathBuf::from("/tmp/bad-syntax.nx");
         let src = "class App { run() { return +; } }\n";
