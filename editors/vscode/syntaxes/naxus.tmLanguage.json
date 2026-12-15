@@ -63,6 +63,10 @@
     "builtins": {
       "patterns": [
         {
+          "name": "support.function.builtin.naxus",
+          "match": "(?<![.\\w])(sizeOf|alignOf|offsetOf)(?=\\s*<)"
+        },
+        {
           "name": "support.class.builtin.naxus",
           "match": "\\b(Json|Http|Kv|console|RoundingMode)\\b"
         }

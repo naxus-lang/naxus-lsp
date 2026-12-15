@@ -1,4 +1,4 @@
-//! LSP バックエンド（診断 MVP）。
+//! LSP 診断と offsetOf のフィールド補完。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -6,16 +6,51 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 use tower_lsp::lsp_types::{
+    CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams, CompletionResponse,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DidSaveTextDocumentParams, InitializeParams, InitializeResult, ServerCapabilities,
+    DidSaveTextDocumentParams, InitializeParams, InitializeResult, Position, ServerCapabilities,
     TextDocumentSyncCapability, TextDocumentSyncKind, Url,
 };
 use tower_lsp::{Client, LanguageServer, LspService, Server};
 
 use crate::analyze::{
-    analyze_project, analyze_source_text, diag_uri_and_lsp, path_to_uri, resolve_main_nx,
-    uri_to_path, ProjectDiagnostic,
+    ProjectDiagnostic, analyze_project, analyze_source_text, diag_uri_and_lsp, path_to_uri,
+    resolve_main_nx, uri_to_path,
 };
+
+fn layout_completions(
+    main: &std::path::Path,
+    text: &str,
+    cursor: Position,
+) -> Option<Vec<CompletionItem>> {
+    let line_start = text
+        .split_inclusive('\n')
+        .take(cursor.line as usize)
+        .map(str::len)
+        .sum::<usize>();
+    let line = text.lines().nth(cursor.line as usize)?;
+    let prefix = String::from_utf16(
+        &line
+            .encode_utf16()
+            .take(cursor.character as usize)
+            .collect::<Vec<_>>(),
+    )
+    .ok()?;
+    let query =
+        naxus_syntax::parser::Parser::offset_completion(text.get(..line_start + prefix.len())?)?;
+    let program = naxus_syntax::load_program(main).ok()?;
+    let di = naxus_syntax::resolve(&program).ok()?;
+    Some(
+        naxus_syntax::layout::complete_fields(&di, &query)
+            .into_iter()
+            .map(|label| CompletionItem {
+                label,
+                kind: Some(CompletionItemKind::FIELD),
+                ..Default::default()
+            })
+            .collect(),
+    )
+}
 
 pub struct Backend {
     client: Client,
@@ -62,6 +97,10 @@ impl Backend {
         let source = buffer.unwrap_or_else(|| std::fs::read_to_string(path).unwrap_or_default());
         let syntax = analyze_source_text(path, &source);
         if resolve_main_nx(path, &roots).is_some() {
+            // Saved diagnostics already include this file's semantic checks.
+            if std::fs::read_to_string(path).is_ok_and(|disk| disk == source) {
+                return diags;
+            }
             diags.retain(|d| d.file != *path);
             diags.extend(syntax);
         } else if diags.is_empty() {
@@ -80,8 +119,7 @@ impl Backend {
         }
 
         let buffers = self.open_buffers.read().await;
-        let mut all_uris: std::collections::HashSet<Url> =
-            by_uri.keys().cloned().collect();
+        let mut all_uris: std::collections::HashSet<Url> = by_uri.keys().cloned().collect();
         all_uris.extend(buffers.keys().cloned());
 
         for uri in all_uris {
@@ -106,16 +144,17 @@ impl LanguageServer for Backend {
                     roots.push(p);
                 }
             }
-        } else if let Some(root) = params
-            .root_uri
-            .and_then(|u| uri_to_path(&u))
-        {
+        } else if let Some(root) = params.root_uri.and_then(|u| uri_to_path(&u)) {
             roots.push(root);
         }
         *self.workspaces.write().await = roots;
 
         Ok(InitializeResult {
             capabilities: ServerCapabilities {
+                completion_provider: Some(CompletionOptions {
+                    trigger_characters: Some(vec!['"'.to_string()]),
+                    ..Default::default()
+                }),
                 text_document_sync: Some(TextDocumentSyncCapability::Kind(
                     TextDocumentSyncKind::FULL,
                 )),
@@ -127,6 +166,24 @@ impl LanguageServer for Backend {
             }),
             ..InitializeResult::default()
         })
+    }
+
+    async fn completion(
+        &self,
+        params: CompletionParams,
+    ) -> tower_lsp::jsonrpc::Result<Option<CompletionResponse>> {
+        let pos = params.text_document_position;
+        let uri = pos.text_document.uri;
+        let Some(path) = uri_to_path(&uri) else {
+            return Ok(None);
+        };
+        let Some(main) = resolve_main_nx(&path, &self.workspaces.read().await[..]) else {
+            return Ok(None);
+        };
+        let Some(text) = self.open_buffers.read().await.get(&uri).cloned() else {
+            return Ok(None);
+        };
+        Ok(layout_completions(&main, &text, pos.position).map(CompletionResponse::Array))
     }
 
     async fn initialized(&self, _: tower_lsp::lsp_types::InitializedParams) {}
@@ -177,4 +234,32 @@ pub async fn run() {
     let stdout = tokio::io::stdout();
     let (service, socket) = LspService::new(|client| Backend::new(client));
     Server::new(stdin, stdout, socket).serve(service).await;
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn offset_completion_uses_shared_fields_and_utf16() {
+        let main = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../naxus-compiler/examples/layout/main.nx");
+        for (ty, expected) in [
+            ("Row", vec!["id", "position", "active"]),
+            ("Box<Vector>", vec!["item", "id"]),
+        ] {
+            let text = format!("console.log(\"𐐀\", offsetOf<{ty}>(\"");
+            let items = layout_completions(
+                &main,
+                &text,
+                Position::new(0, text.encode_utf16().count() as u32),
+            )
+            .unwrap();
+            assert_eq!(
+                items
+                    .iter()
+                    .map(|item| item.label.as_str())
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
 }
