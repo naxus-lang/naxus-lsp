@@ -410,7 +410,10 @@ mod tests {
             ("let b: Array<int, 2> = a;", "一致しません"),
             ("let b = [1, true];", "同じ型"),
             ("let b = a[1];", "範囲外"),
-            ("let b = a.slice(0, 1); a[0] = 2;", "借用中"),
+            (
+                "let b = a.slice(0, 1); a[0] = 2; console.log(b[0]);",
+                "借用中",
+            ),
         ] {
             std::fs::write(
                 &main,
@@ -424,6 +427,28 @@ mod tests {
             assert!(d.message.contains(expected), "{d:?}");
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn explicit_loans_use_shared_diagnostics() {
+        assert_example_project_clean("examples/references/main.nx");
+        assert_example_project_clean("examples/views/main.nx");
+        let root = std::env::temp_dir().join(format!("nx-lsp-ref-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        std::fs::write(
+            &main,
+            "class App { run() {\nlet x=1; let r=&x;\nlet w=&mut x; console.log(*r); return 0.0; } }",
+        )
+        .unwrap();
+        let diagnostics = analyze_project(&main);
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(
+            diagnostics.iter().any(|d| d.line == Some(3)
+                && d.message.contains("競合")
+                && d.message.contains("2:")),
+            "{diagnostics:?}"
+        );
     }
 
     #[test]

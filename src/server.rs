@@ -1,4 +1,4 @@
-//! LSP 診断と offsetOf のフィールド補完。
+//! LSP 診断と 参照・offsetOf の補完。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ use crate::analyze::{
     resolve_main_nx, uri_to_path,
 };
 
-fn layout_completions(
+fn source_completions(
     main: &std::path::Path,
     text: &str,
     cursor: Position,
@@ -36,8 +36,21 @@ fn layout_completions(
             .collect::<Vec<_>>(),
     )
     .ok()?;
-    let query =
-        naxus_syntax::parser::Parser::offset_completion(text.get(..line_start + prefix.len())?)?;
+    let head = text.get(..line_start + prefix.len())?;
+    if head.trim_end().ends_with(':') {
+        return Some(
+            ["Ref", "MutRef", "Ptr"]
+                .into_iter()
+                .map(|name| CompletionItem {
+                    label: name.into(),
+                    kind: Some(CompletionItemKind::CLASS),
+                    ..Default::default()
+                })
+                .collect(),
+        );
+    }
+    let query = naxus_syntax::parser::Parser::offset_completion(head)
+        .or_else(|| naxus_syntax::parser::Parser::reference_completion(head))?;
     let program = naxus_syntax::load_program(main).ok()?;
     let di = naxus_syntax::resolve(&program).ok()?;
     Some(
@@ -152,7 +165,7 @@ impl LanguageServer for Backend {
         Ok(InitializeResult {
             capabilities: ServerCapabilities {
                 completion_provider: Some(CompletionOptions {
-                    trigger_characters: Some(vec!['"'.to_string()]),
+                    trigger_characters: Some(vec!['"'.to_string(), ".".into(), ":".into()]),
                     ..Default::default()
                 }),
                 text_document_sync: Some(TextDocumentSyncCapability::Kind(
@@ -183,7 +196,7 @@ impl LanguageServer for Backend {
         let Some(text) = self.open_buffers.read().await.get(&uri).cloned() else {
             return Ok(None);
         };
-        Ok(layout_completions(&main, &text, pos.position).map(CompletionResponse::Array))
+        Ok(source_completions(&main, &text, pos.position).map(CompletionResponse::Array))
     }
 
     async fn initialized(&self, _: tower_lsp::lsp_types::InitializedParams) {}
@@ -239,6 +252,34 @@ pub async fn run() {
 mod tests {
     use super::*;
     #[test]
+    fn view_fields() {
+        let main = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../naxus-compiler/examples/views/main.nx");
+        let text = "class App { f(v: PositionView) { v.";
+        let items = source_completions(&main, text, Position::new(0, text.len() as u32)).unwrap();
+        assert_eq!(
+            items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(),
+            ["point", "title", "data", "count"]
+        );
+    }
+    #[test]
+    fn reference_fields() {
+        let main = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../naxus-compiler/examples/references/main.nx");
+        for text in [
+            "class App { f(p: Ref<Position>) { p.",
+            "class App { f(p: MutRef<Position>) { p.",
+            "class App { f(xs: List<Position>) { let p = &xs[0]; p.",
+        ] {
+            let items =
+                source_completions(&main, text, Position::new(0, text.len() as u32)).unwrap();
+            assert_eq!(
+                items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(),
+                ["x", "y"]
+            );
+        }
+    }
+    #[test]
     fn offset_completion_uses_shared_fields_and_utf16() {
         let main = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../naxus-compiler/examples/layout/main.nx");
@@ -247,7 +288,7 @@ mod tests {
             ("Box<Vector>", vec!["item", "id"]),
         ] {
             let text = format!("console.log(\"𐐀\", offsetOf<{ty}>(\"");
-            let items = layout_completions(
+            let items = source_completions(
                 &main,
                 &text,
                 Position::new(0, text.encode_utf16().count() as u32),

@@ -44,7 +44,7 @@
         },
         {
           "name": "keyword.control.naxus",
-          "match": "\\b(import|from|struct|class|object|namespace|constructor|private|extern|function|if|else|for|return|let|this|new|true|false|null)\\b"
+          "match": "\\b(import|from|struct|view|class|object|namespace|constructor|private|extern|function|if|else|for|return|let|this|new|unsafe|mut|true|false|null)\\b"
         }
       ]
     },
@@ -52,7 +52,7 @@
       "patterns": [
         {
           "name": "storage.type.generic.naxus",
-          "match": "\\b(List|Map|Array|Slice)\\s*(?=<)"
+          "match": "\\b(List|Map|Array|Slice|Ref|MutRef|Ptr)\\s*(?=<)"
         },
         {
           "name": "storage.type.naxus",
