@@ -37,6 +37,18 @@ fn source_completions(
     )
     .ok()?;
     let head = text.get(..line_start + prefix.len())?;
+    if let Some(methods) = naxus_syntax::parser::Parser::memory_completion(head) {
+        return Some(
+            methods
+                .iter()
+                .map(|name| CompletionItem {
+                    label: (*name).into(),
+                    kind: Some(CompletionItemKind::METHOD),
+                    ..Default::default()
+                })
+                .collect(),
+        );
+    }
     if head.trim_end().ends_with(':') {
         return Some(
             ["Ref", "MutRef", "Ptr"]
@@ -251,6 +263,31 @@ pub async fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn memory_fields() {
+        let main = PathBuf::from("../naxus-compiler/examples/allocators/main.nx");
+        for (text, methods) in [
+            (
+                "class App { run() { Arena.with(a => { a.",
+                vec!["list", "map", "object", "withFrame"],
+            ),
+            (
+                "class App { run() { Pool.with<Row>(2, p => { p.",
+                vec!["insert", "get", "has", "remove"],
+            ),
+        ] {
+            let found =
+                source_completions(&main, text, Position::new(0, text.len() as u32)).unwrap();
+            assert_eq!(
+                found.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(),
+                methods
+            );
+        }
+        assert!(
+            naxus_syntax::parser::Parser::memory_completion("Arena.with(a => {}); a.").is_none()
+        );
+    }
+
     #[test]
     fn view_fields() {
         let main = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

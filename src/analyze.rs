@@ -433,6 +433,7 @@ mod tests {
     fn explicit_loans_use_shared_diagnostics() {
         assert_example_project_clean("examples/references/main.nx");
         assert_example_project_clean("examples/views/main.nx");
+        assert_example_project_clean("examples/allocators/main.nx");
         let root = std::env::temp_dir().join(format!("nx-lsp-ref-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let main = root.join("main.nx");
