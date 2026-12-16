@@ -10,6 +10,10 @@
 
 `Arena.` と `Pool.` の with、同期ブロックの引数に対する確保・操作メソッドを補完します。領域の所有値の移動、借用中の reserve、Pool の要素制限は共有の naxus-syntax で検査します。
 
+`extern "C"` の宣言、@BorrowedFrom、@CountedBy、NULL 判定と借用競合を共有の naxus-syntax で検査します。型注釈のコロンに続けて NativeHandle、CInt、CUInt、CSize、CStr、CBytes、CStrArray の候補を表示します。C ヘッダとの照合は行いません。
+
+`Fields.` と `Field.` で構造体の展開に使う候補を表示します。投影した行型と NativeHandle のメソッド引数の借用は共有の意味解析で検査します。
+
 ## ビルド
 
 ```sh

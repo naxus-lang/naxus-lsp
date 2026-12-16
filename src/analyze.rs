@@ -519,6 +519,33 @@ let b = a; console.log(b.id()); return 0.0; } }";
     }
 
     #[test]
+    fn c_abi_examples_and_borrow_diagnostics() {
+        assert_example_project_clean("examples/ffi/main.nx");
+        assert_example_project_clean("scripts/ffi/main.nx");
+        let root = std::env::temp_dir().join(format!("nx-lsp-cabi-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        std::fs::write(
+            root.join("probe-ffi.nx"),
+            r#"extern "C" function probe(n:CInt):void;"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &main,
+            "import { probe } from './probe-ffi.nx'; class App { run(){probe(1);return 0.0;} }",
+        )
+        .unwrap();
+        let errors = analyze_project(&main);
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("i32") && e.file == main.canonicalize().unwrap()),
+            "{errors:?}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn decimal_example_checks_rounding_and_typed_errors() {
         assert_example_project_clean("examples/decimal/main.nx");
     }

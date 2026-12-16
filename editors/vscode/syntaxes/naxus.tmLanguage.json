@@ -52,11 +52,11 @@
       "patterns": [
         {
           "name": "storage.type.generic.naxus",
-          "match": "\\b(List|Map|Array|Slice|Ref|MutRef|Ptr)\\s*(?=<)"
+          "match": "\\b(List|Map|Array|Slice|Ref|MutRef|Ptr|NativeHandle)\\s*(?=<)"
         },
         {
           "name": "storage.type.naxus",
-          "match": "\\b(double|int|u8|i32|u32|i64|u64|f32|decimal|boolean|string|native)\\b"
+          "match": "\\b(double|int|u8|i32|u32|i64|u64|f32|decimal|boolean|string|native|CInt|CUInt|CSize|CStr|CBytes|CStrArray)\\b"
         }
       ]
     },
@@ -68,7 +68,7 @@
         },
         {
           "name": "support.class.builtin.naxus",
-          "match": "\\b(Json|Http|Kv|console|RoundingMode)\\b"
+          "match": "\\b(Json|Http|Kv|Fields|Field|console|RoundingMode)\\b"
         }
       ]
     },

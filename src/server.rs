@@ -51,14 +51,25 @@ fn source_completions(
     }
     if head.trim_end().ends_with(':') {
         return Some(
-            ["Ref", "MutRef", "Ptr"]
-                .into_iter()
-                .map(|name| CompletionItem {
-                    label: name.into(),
-                    kind: Some(CompletionItemKind::CLASS),
-                    ..Default::default()
-                })
-                .collect(),
+            [
+                "Ref",
+                "MutRef",
+                "Ptr",
+                "NativeHandle",
+                "CInt",
+                "CUInt",
+                "CSize",
+                "CStr",
+                "CBytes",
+                "CStrArray",
+            ]
+            .into_iter()
+            .map(|name| CompletionItem {
+                label: name.into(),
+                kind: Some(CompletionItemKind::CLASS),
+                ..Default::default()
+            })
+            .collect(),
         );
     }
     let query = naxus_syntax::parser::Parser::offset_completion(head)
@@ -316,6 +327,16 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn record_expansion_completions() {
+        for (text, expected) in [("Fields.", "map"), ("Field.", "index")] {
+            let items =
+                source_completions(&PathBuf::new(), text, Position::new(0, text.len() as u32))
+                    .unwrap();
+            assert!(items.iter().any(|item| item.label == expected));
+        }
+    }
+
     #[test]
     fn offset_completion_uses_shared_fields_and_utf16() {
         let main = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
