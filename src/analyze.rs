@@ -607,6 +607,28 @@ let b = a; console.log(b.id()); return 0.0; } }";
         assert!(diags[0].message.contains("式"), "{}", diags[0].message);
     }
 
+    #[test]
+    fn effect_diagnostics_follow_di_calls() {
+        let root = std::env::temp_dir().join(format!("nx-lsp-effects-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("main.nx");
+        std::fs::write(root.join("no-heap.nx"),r#"@decorator() class NoHeap { describe(){ return new EffectRole { forbid: "heap" }; } }"#).unwrap();
+        std::fs::write(
+            root.join("worker.nx"),
+            "class Worker { work(){ let values = new List<int> {}; return 1.0; } }",
+        )
+        .unwrap();
+        std::fs::write(&main,"import { NoHeap } from './no-heap.nx';\nimport { Worker } from './worker.nx';\nclass App { constructor(private worker: Worker) {}\n@NoHeap() run() { return this.worker.work(); } }").unwrap();
+        let errors = analyze_project(&main);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let d = to_lsp_diagnostic(&errors[0]);
+        assert!(
+            d.message.contains("App.run → Worker.work") && d.message.contains("@NoHeap"),
+            "{d:?}"
+        );
+        assert_eq!(d.range.start.line, 3);
+    }
+
     fn assert_example_project_clean(rel: &str) {
         let entry = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../naxus-compiler/")
