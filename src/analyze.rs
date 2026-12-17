@@ -278,6 +278,9 @@ mod tests {
     #[test]
     fn find_examples_async() {
         assert_example_project_clean("examples/async/main.nx");
+        assert_example_project_clean("examples/async-state/main.nx");
+        assert_example_project_clean("examples/async-clock/main.nx");
+        assert_example_project_clean("examples/async-events/main.nx");
     }
 
     #[test]

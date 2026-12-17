@@ -53,6 +53,9 @@ fn source_completions(
         return Some(
             [
                 "Future",
+                "AsyncStream",
+                "AbortSignal",
+                "AbortController",
                 "Task",
                 "Ref",
                 "MutRef",
@@ -281,6 +284,15 @@ mod tests {
         let main = PathBuf::from("../naxus-compiler/examples/threads/main.nx");
         for (suffix, expected) in [
             ("Task.", "yield"),
+            ("Task.", "sleep"),
+            ("Task.", "race"),
+            ("Task.", "allSettled"),
+            ("Task.", "readLinesAsync"),
+            ("Task.", "listenAsync"),
+            ("Task.", "connectTlsAsync"),
+            ("Task.", "acceptTlsAsync"),
+            ("Task.", "readBytesAsync"),
+            ("Task.", "closeSocket"),
             ("Thread.", "scope"),
             ("MemoryOrder.", "Acquire"),
             ("Parallel.", "invoke"),
