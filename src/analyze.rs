@@ -276,8 +276,13 @@ mod tests {
     }
 
     #[test]
-    fn find_examples_tuple() {
-        assert_example_project_clean("examples/tuple/main.nx");
+    fn find_examples_async() {
+        assert_example_project_clean("examples/async/main.nx");
+    }
+
+    #[test]
+    fn find_examples_destructure() {
+        assert_example_project_clean("examples/destructure/main.nx");
     }
 
     #[test]

@@ -4,6 +4,8 @@
 
 診断は **`naxus-syntax`** のみから取得する（[`adr/lsp/0001`](https://github.com/naxus-lang/naxus-docs/blob/main/adr/lsp/0001-diagnostics-from-naxus-syntax.md) — parser を LSP 側に複製しない）。**開発用 `Cargo.toml` は sibling の [`naxus-compiler`](../naxus-compiler) を `path` 依存**にしており、コンパイラと同じ意味解析（`struct` の **`field?: T`** / **`List<string>`・`Map<string,V>`** / **`Json.decode<Struct>`** と **`Json.decode<List<Struct>>`** / **`object`**・**`namespace`** / 同じ式で完結するジェネリック object / 組み込み `Kv` / [所有権 MVP](https://github.com/naxus-lang/naxus-docs/blob/main/adr/compiler/0013-ownership-static-check-mvp.md) など）がそのまま赤波線に出る。単体 clone 時は `path` を Git タグ（例: `naxus-syntax-v0.1.0`）に差し替える。TextMate の色分けは [`adr/lsp/0002`](https://github.com/naxus-lang/naxus-docs/blob/main/adr/lsp/0002-syntax-highlighting-builtins.md)。
 
+M22 の `Task.` に対して all、spawn、run、yield を補完し、型位置では Future と Task を提示します。関数型、クロージャ、分割代入、未 await や二重取得の診断は共有の naxus-syntax が担当します。組み込み Tuple は廃止しました。
+
 M21 の Thread、Parallel、MemoryOrder、Thread.scope の引数、new で作成した Atomic、Mutex、Channel、ThreadPool のメソッド候補を共有パーサから取得します。借用とメモリ順序の誤りは共有の意味解析で診断します。
 
 診断に加え、`offsetOf<Row>("…")` の引用符内では保存済みプロジェクトのフィールドを補完します。具体化したジェネリック struct にも対応します。

@@ -52,6 +52,8 @@ fn source_completions(
     if head.trim_end().ends_with(':') {
         return Some(
             [
+                "Future",
+                "Task",
                 "Ref",
                 "MutRef",
                 "Ptr",
@@ -278,6 +280,7 @@ mod tests {
     fn concurrency_completions() {
         let main = PathBuf::from("../naxus-compiler/examples/threads/main.nx");
         for (suffix, expected) in [
+            ("Task.", "yield"),
             ("Thread.", "scope"),
             ("MemoryOrder.", "Acquire"),
             ("Parallel.", "invoke"),
