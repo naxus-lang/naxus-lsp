@@ -275,6 +275,26 @@ pub async fn run() {
 mod tests {
     use super::*;
     #[test]
+    fn concurrency_completions() {
+        let main = PathBuf::from("../naxus-compiler/examples/threads/main.nx");
+        for (suffix, expected) in [
+            ("Thread.", "scope"),
+            ("MemoryOrder.", "Acquire"),
+            ("Parallel.", "invoke"),
+            ("Thread.scope(s => { s.", "spawnOwned"),
+            ("let q = new Channel<int>(2); q.", "receive"),
+            ("let a = new Atomic<int>(1); a.", "compareExchange"),
+            ("let m = new Mutex<int>(1); m.", "withLock"),
+            ("let p = new ThreadPool(2); p.", "sum"),
+        ] {
+            let text = format!("class App {{ run() {{ {suffix}");
+            let items =
+                source_completions(&main, &text, Position::new(0, text.len() as u32)).unwrap();
+            assert!(items.iter().any(|i| i.label == expected), "{suffix}");
+        }
+    }
+
+    #[test]
     fn memory_fields() {
         let main = PathBuf::from("../naxus-compiler/examples/allocators/main.nx");
         for (text, methods) in [
