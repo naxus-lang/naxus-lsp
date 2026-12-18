@@ -49,9 +49,28 @@ fn source_completions(
                 .collect(),
         );
     }
+    if head.trim_end().ends_with("providers: [") {
+        return Some(
+            ["provideHttp", "providePostgres"]
+                .into_iter()
+                .map(|name| CompletionItem {
+                    label: name.into(),
+                    kind: Some(CompletionItemKind::FUNCTION),
+                    ..Default::default()
+                })
+                .collect(),
+        );
+    }
     if head.trim_end().ends_with(':') {
         return Some(
             [
+                "HttpRequest",
+                "HttpResponse",
+                "HttpOptions",
+                "HttpsOptions",
+                "HttpServer",
+                "WebSocketConnection",
+                "WebSocketBinary",
                 "Future",
                 "AsyncStream",
                 "Subject",
@@ -283,9 +302,44 @@ pub async fn run() {
 mod tests {
     use super::*;
     #[test]
+    fn web_projects() {
+        for example in ["web", "web-pg"] {
+            let main = PathBuf::from(format!("../naxus-compiler/examples/{example}/main.nx"));
+            for d in analyze_project(&main) {
+                assert_ne!(
+                    d.severity,
+                    tower_lsp::lsp_types::DiagnosticSeverity::ERROR,
+                    "{}",
+                    d.message
+                );
+            }
+        }
+    }
+    #[test]
     fn concurrency_completions() {
         let main = PathBuf::from("../naxus-compiler/examples/threads/main.nx");
         for (suffix, expected) in [
+            (
+                "private config: HttpOptions) {} run() { this.config.",
+                "bind",
+            ),
+            (
+                "private secure: HttpsOptions) {} run() { this.secure.",
+                "tls",
+            ),
+            ("value: WebSocketBinary) { value.", "bytes"),
+            ("socket: WebSocketConnection) { socket.", "binaryMessages"),
+            ("socket: WebSocketConnection) { socket.", "sendBytes"),
+            ("Http.", "ok"),
+            ("Sse.", "event"),
+            ("providers: [", "provideHttp"),
+            ("providers: [", "providePostgres"),
+            ("socket: WebSocketConnection) { socket.", "messages"),
+            (
+                "private server: HttpServer) {} run() { this.server.",
+                "listen",
+            ),
+            ("req: HttpRequest) { req.", "signal"),
             ("Task.", "yield"),
             ("Task.", "sleep"),
             ("Task.", "race"),
