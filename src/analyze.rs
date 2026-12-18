@@ -664,3 +664,17 @@ let b = a; console.log(b.id()); return 0.0; } }";
         assert!(diags.is_empty(), "{rel}: {diags:?}");
     }
 }
+
+#[test]
+fn nullable_assignment_uses_shared_diagnostic() {
+    let main = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../naxus-compiler/tests/fixtures/nullable-assignment/main.nx");
+    let diagnostics = analyze_project(&main);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(
+        diagnostics[0]
+            .message
+            .contains("nullable 変数への再代入には未対応です")
+    );
+    assert_eq!(diagnostics[0].file, main.canonicalize().unwrap());
+}
