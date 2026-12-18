@@ -607,6 +607,20 @@ let b = a; console.log(b.id()); return 0.0; } }";
     }
 
     #[test]
+    fn observable_is_read_only() {
+        let root = std::env::temp_dir().join(format!("nx-lsp-reactive-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("main.nx");
+        let src = "class App {run(){let s=new Subject<int>();let o:Observable<int> = s;o.next(1);return 0.0;}}";
+        std::fs::write(&path, src).unwrap();
+        let errors = analyze_project(&path);
+        assert!(
+            errors.iter().any(|d| d.message.contains("購読専用")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
     fn syntax_parse_error_in_buffer() {
         let path = PathBuf::from("/tmp/bad-syntax.nx");
         let src = "class App { run() { return +; } }\n";
