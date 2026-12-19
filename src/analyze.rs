@@ -26,6 +26,11 @@ pub fn find_project_root(start: &Path) -> Option<PathBuf> {
 }
 
 pub fn resolve_main_nx(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
+    if let Some(dir) = path.parent()
+        && let Ok(Some(p)) = naxus_syntax::manifest::Project::discover(dir)
+    {
+        return p.main().ok();
+    }
     find_project_root(path)
         .map(|r| r.join(MAIN_NX))
         .filter(|p| p.is_file())
@@ -34,12 +39,42 @@ pub fn resolve_main_nx(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
 }
 
 pub fn main_nx_in_workspace(workspace: &Path) -> Option<PathBuf> {
+    if let Ok(Some(p)) = naxus_syntax::manifest::Project::discover(workspace) {
+        return p.main().ok();
+    }
     let main = workspace.join(MAIN_NX);
     if main.is_file() {
         main.canonicalize().ok()
     } else {
         None
     }
+}
+
+pub fn analyze_suite(path: &Path) -> Vec<ProjectDiagnostic> {
+    let mut diagnostics = vec![];
+    let result = (|| {
+        let dir = path.parent().ok_or("テストのパスが不正です")?;
+        let project = naxus_syntax::manifest::Project::discover(dir)?
+            .ok_or("テストには naxus.toml が必要です")?;
+        naxus_syntax::testing::Suite::read(&project, path)?.program()
+    })()
+    .map_err(naxus_syntax::Diagnostic::from_loader)
+    .and_then(|program| {
+        naxus_syntax::diagnostic::analyze_program(program, |d| diagnostics.push(d.clone()), |_| {})
+    });
+    if let Err(error) = result {
+        diagnostics.push(error)
+    }
+    diagnostics
+        .iter()
+        .map(|d| {
+            let mut diag = ProjectDiagnostic::from_syntax_diagnostic(d, path.parent());
+            if d.file.is_none() {
+                diag.file = path.to_owned()
+            }
+            diag
+        })
+        .collect()
 }
 
 /// プロジェクト全体（`main.nx` エントリ）の診断。
@@ -96,7 +131,7 @@ pub struct ProjectDiagnostic {
 }
 
 impl ProjectDiagnostic {
-    fn opaque(path: &Path, message: String) -> Self {
+    pub(crate) fn opaque(path: &Path, message: String) -> Self {
         Self {
             file: path.to_path_buf(),
             severity: DiagnosticSeverity::ERROR,
@@ -178,6 +213,51 @@ pub fn diag_uri_and_lsp(d: &ProjectDiagnostic) -> Option<(Url, Diagnostic)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manifest_aliases_and_suites_share_diagnostics() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("nx-lsp-toml-{}", std::process::id()));
+        fs::create_dir_all(root.join("src")).unwrap();
+        let root = root.canonicalize().unwrap();
+        let src = root.join("src");
+        let main = src.join("main.nx");
+        let test = src.join("store.test.nx");
+        let manifest = root.join("naxus.toml");
+        let config = "name='app'\nversion='1'\n[paths]\n'@app'='src'\n";
+        fs::write(&manifest, config).unwrap();
+        fs::write(&main, "class App { run() { return 0.0; } }").unwrap();
+        fs::write(
+            src.join("store.nx"),
+            "class Store { private n: int; get(): int {return this.n;} }",
+        )
+        .unwrap();
+        let source = "import { Test, Expect } from '@naxus/test';\nimport { Store } from '@app/store';\nclass StoreTest {constructor(private store: Store) {}\n@Test() gets() {Expect.equal(this.store.get(), 0);} }";
+        fs::write(&test, source).unwrap();
+        assert_eq!(main_nx_in_workspace(&root), Some(main.clone()));
+        assert_eq!(resolve_main_nx(&test, &[]), Some(main));
+        let ok = analyze_suite(&test);
+        assert!(ok.is_empty(), "{ok:?}");
+        fs::write(&test, source.replace("store.get()", "store.n")).unwrap();
+        let private = analyze_suite(&test);
+        assert!(
+            private
+                .iter()
+                .any(|d| d.file == test && d.line == Some(4) && d.message.contains("Store.n")),
+            "{private:?}"
+        );
+        fs::write(&test, source).unwrap();
+        fs::write(&manifest, config.replace("'src'", "'.'")).unwrap();
+        let missing = analyze_suite(&test);
+        assert!(
+            missing.iter().any(|d| d.file == test
+                && d.line == Some(2)
+                && d.column.is_some()
+                && d.message.contains("@app/store")),
+            "{missing:?}"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn parse_load_style_error() {
@@ -480,9 +560,9 @@ mod tests {
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../naxus-compiler/scripts/io");
         let decl = std::fs::read_to_string(fixture.join("test-ffi.nx"))
             .unwrap()
-            .replace("stdlib/io/native-resource", "./native-resource.nx");
+            .replace("@naxus/io/native-resource", "./native-resource.nx");
         std::fs::copy(
-            fixture.join("../../stdlib/io/native-resource.nx"),
+            fixture.join("../../packages/@naxus/io/native-resource.nx"),
             root.join("native-resource.nx"),
         )
         .unwrap();

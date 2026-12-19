@@ -35,7 +35,8 @@ mise run build
 ## プロジェクトモデル
 
 - コンパイラと同様、**`main.nx` をエントリ**に `load_program` → `resolve` → `check` する。
-- ワークスペースルート、または開いている `.nx` から親へ辿って `main.nx` を探す。
+- CLI と同じ `naxus-syntax` で最寄りの `naxus.toml` を読み、`entry`、`src/main.nx` と `main.nx` の自動検出、`[paths]` を解決する。設定がない場合は従来どおり親方向に `main.nx` を探す。
+- `src/**/*.test.nx` と `spec/**/*.spec.nx` は保存したファイルごとにテスト用 DI グラフと型を診断する。VS Code 拡張は `naxus.toml` の変更も監視する。
 - **編集中のファイル**はバッファから構文チェック。意味解析・import は **保存済みディスク**（他ファイルの未保存変更は反映されない）。
 
 ## VS Code / Cursor

@@ -24,7 +24,10 @@ export function activate(context: ExtensionContext): void {
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "naxus" }],
     synchronize: {
-      fileEvents: workspace.createFileSystemWatcher("**/*.nx"),
+      fileEvents: [
+        workspace.createFileSystemWatcher("**/*.nx"),
+        workspace.createFileSystemWatcher("**/naxus.toml"),
+      ],
     },
   };
 

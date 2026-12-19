@@ -135,6 +135,22 @@ impl Backend {
             Some(p) => p,
             None => return,
         };
+        if path.ends_with("naxus.toml") {
+            let mut diagnostics = vec![];
+            let open: Vec<_> = self
+                .open_buffers
+                .read()
+                .await
+                .keys()
+                .filter_map(uri_to_path)
+                .filter(|p| p.extension().is_some_and(|e| e == "nx"))
+                .collect();
+            for file in open {
+                diagnostics.extend(self.collect_diagnostics(&file).await)
+            }
+            self.publish_grouped(diagnostics).await;
+            return;
+        }
         if path.extension().and_then(|e| e.to_str()) != Some("nx") {
             return;
         }
@@ -151,6 +167,23 @@ impl Backend {
             uri.and_then(|u| guard.get(&u).cloned())
         };
 
+        if !naxus_syntax::manifest::test_path(path)
+            && let Some(dir) = path.parent()
+        {
+            let result = naxus_syntax::manifest::Project::discover(dir)
+                .and_then(|p| p.map(|p| p.main()).transpose());
+            if let Err(e) = result {
+                return vec![ProjectDiagnostic::opaque(path, e)];
+            }
+        }
+        if naxus_syntax::manifest::test_path(path) {
+            if let Some(text) = &buffer
+                && std::fs::read_to_string(path).as_ref().ok() != Some(text)
+            {
+                return analyze_source_text(path, text);
+            }
+            return crate::analyze::analyze_suite(path);
+        }
         let mut diags = if let Some(main_path) = resolve_main_nx(path, &roots) {
             analyze_project(&main_path)
         } else {
@@ -229,6 +262,19 @@ impl LanguageServer for Backend {
             }),
             ..InitializeResult::default()
         })
+    }
+
+    async fn did_change_watched_files(
+        &self,
+        params: tower_lsp::lsp_types::DidChangeWatchedFilesParams,
+    ) {
+        if let Some(event) = params
+            .changes
+            .into_iter()
+            .find(|change| change.uri.path().ends_with("/naxus.toml"))
+        {
+            self.refresh_diagnostics(&event.uri).await;
+        }
     }
 
     async fn completion(
