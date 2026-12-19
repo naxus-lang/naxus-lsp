@@ -44,7 +44,7 @@
         },
         {
           "name": "keyword.control.naxus",
-          "match": "\\b(async|await|type|import|from|struct|view|class|object|namespace|constructor|private|extern|function|if|else|for|return|let|this|new|unsafe|mut|true|false|null)\\b"
+          "match": "\\b(async|await|in|type|import|from|struct|view|class|object|namespace|constructor|private|extern|function|if|else|for|return|let|this|new|unsafe|mut|true|false|null)\\b"
         }
       ]
     },
@@ -52,11 +52,11 @@
       "patterns": [
         {
           "name": "storage.type.generic.naxus",
-          "match": "\\b(Future|Task|Atomic|Mutex|Channel|List|Map|Array|Slice|Ref|MutRef|Ptr|NativeHandle)\\s*(?=<)"
+          "match": "\\b(Future|AsyncStream|Observable|Subject|Task|Atomic|Mutex|Channel|List|Map|Array|Slice|Ref|MutRef|Ptr|NativeHandle)\\s*(?=<)"
         },
         {
           "name": "storage.type.naxus",
-          "match": "\\b(double|int|u8|i32|u32|i64|u64|f32|decimal|boolean|string|native|CInt|CUInt|CSize|CStr|CBytes|CStrArray)\\b"
+          "match": "\\b(void|double|int|u8|i32|u32|i64|u64|f32|decimal|boolean|string|native|CInt|CUInt|CSize|CStr|CBytes|CStrArray)\\b"
         }
       ]
     },
@@ -68,7 +68,7 @@
         },
         {
           "name": "support.class.builtin.naxus",
-          "match": "\\b(Task|Thread|ThreadPool|Parallel|MemoryOrder|Json|Http|Kv|Fields|Field|console|RoundingMode)\\b"
+          "match": "\\b(Expect|Mock|TestApp|Task|Thread|ThreadPool|Parallel|MemoryOrder|Json|Http|Kv|Fields|Field|console|RoundingMode)\\b"
         }
       ]
     },

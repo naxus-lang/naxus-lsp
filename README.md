@@ -1,8 +1,23 @@
 # naxus-lsp
 
-[naxus-lang](https://github.com/naxus-lang) の **Language Server**（`.nx`）。設計は [naxus-docs `adr/lsp`](https://github.com/naxus-lang/naxus-docs/tree/main/adr/lsp)。
+Naxus 用の言語サーバーと VS Code・Cursor 用の拡張です。言語の解析は [naxus-compiler](https://github.com/naxus-lang/naxus-compiler) と同じ `naxus-syntax` を使用します。
 
-診断は **`naxus-syntax`** のみから取得する（[`adr/lsp/0001`](https://github.com/naxus-lang/naxus-docs/blob/main/adr/lsp/0001-diagnostics-from-naxus-syntax.md) — parser を LSP 側に複製しない）。**開発用 `Cargo.toml` は sibling の [`naxus-compiler`](../naxus-compiler) を `path` 依存**にしており、コンパイラと同じ意味解析（`struct` の **`field?: T`** / **`List<string>`・`Map<string,V>`** / **`Json.decode<Struct>`** と **`Json.decode<List<Struct>>`** / **`object`**・**`namespace`** / 同じ式で完結するジェネリック object / 組み込み `Kv` / [所有権 MVP](https://github.com/naxus-lang/naxus-docs/blob/main/adr/compiler/0013-ownership-static-check-mvp.md) など）がそのまま赤波線に出る。単体 clone 時は `path` を Git タグ（例: `naxus-syntax-v0.1.0`）に差し替える。TextMate の色分けは [`adr/lsp/0002`](https://github.com/naxus-lang/naxus-docs/blob/main/adr/lsp/0002-syntax-highlighting-builtins.md)。
+## VS Code / Cursor で使う
+
+1. Apple Silicon Mac で [SDK の導入手順](https://github.com/naxus-lang/naxus-compiler/blob/main/README.ja.md) に従い、mise で SDK を導入します。初回のバイナリ公開まではローカル配布試験用です。
+2. プロジェクトで `mise which naxus` と `mise which naxus-lsp` を実行し、同じ SDK の bin 以下を指していることを確認します。
+3. 拡張機能の「VSIX からインストール…」で同じリリースの `naxus-0.1.0.vsix` を選びます。信頼できるプロジェクトをフォルダーで開き、`.nx` を開きます。制限モードでは言語サーバーを起動しません。
+
+拡張は `naxus.languageServerPath` の絶対パスを優先し、未設定時はフォルダーごとに `mise which naxus` の隣の `naxus-lsp` を使います。mise で CLI が見つからない場合は PATH を検索します。SDK を更新したら「Naxus: Restart Language Server」を実行してください。起動先は「出力」の Naxus で確認できます。
+
+### M25.4 の対応範囲
+
+- 定義へ移動（F12）、ホバー、ドット補完、メソッドの引数ヒントに対応しています。対象は直接 import した型、DI で受け取った依存先、メソッド、フィールド、引数、ローカル変数です。
+- 相対パス、`[paths]`、`@naxus/` の補完と、テスト種別に応じた `@naxus/test` の候補を表示します。
+- 開いているプロジェクトとテストの診断をまとめて更新します。編集中は構文、保存後はプロジェクトの意味解析まで検査します。
+- 未完成のコードや間接参照では候補が不足する場合があります。自動 import、整形、リネーム、参照検索、テスト実行ボタン、デバッガーは対象外です。
+
+## 既存の補完と診断
 
 M24 の構成とスコープの診断には共有の naxus-syntax を使用します。`Http.` と `Sse.`、型を明示した HttpServer・HttpOptions・HttpsOptions・HttpRequest・WebSocketConnection・WebSocketBinary のメンバー、`providers: [` に続く設定関数を補完します。補完候補の自動 import は行いません。
 
@@ -22,7 +37,9 @@ M21 の Thread、Parallel、MemoryOrder、Thread.scope の引数、new で作成
 
 `Fields.` と `Field.` で構造体の展開に使う候補を表示します。投影した行型と NativeHandle のメソッド引数の借用は共有の意味解析で検査します。
 
-## ビルド
+## 開発用ビルド
+
+`naxus-compiler` と `naxus-lsp` を同じ親ディレクトリに clone し、`naxus-lsp` で実行します。
 
 ```sh
 mise trust   # 初回
@@ -36,8 +53,8 @@ mise run build
 
 [GitHub Actions](https://github.com/naxus-lang/naxus-lsp/actions/workflows/ci.yml) はブランチへの push、プルリクエスト、手動実行で起動します。
 
-- macOS と Linux で `mise.toml` 指定の Rust を使い、`cargo build --locked` と `cargo test --locked` を実行します。
-- VS Code 拡張は Linux と Node.js 24 で `npm ci`、`npm run compile` を実行し、起動ファイルと TextMate 文法の JSON を確認します。
+- macOS と Linux で `mise.toml` 指定の Rust を使い、ビルド、単体テスト、stdio 結合試験、共有解析器のエディタ機能のテストを実行します。
+- VS Code 拡張は Linux と Node.js 24 で `npm ci`、`npm run package` を実行し、VSIX の同梱ファイルとライセンス、起動ファイルと文法を確認します。
 
 CI でも `naxus-lsp` と `naxus-compiler` を同じ親ディレクトリに配置します。共有の解析器やテスト用サンプルを更新するときは、先にコンパイラの変更を push し、[ci.yml](.github/workflows/ci.yml) の `naxus-lang/naxus-compiler` の `ref` を対応するコミット ID に更新してください。
 
@@ -48,9 +65,24 @@ CI でも `naxus-lsp` と `naxus-compiler` を同じ親ディレクトリに配�
 - `src/**/*.test.nx` と `spec/**/*.spec.nx` は保存したファイルごとにテスト用 DI グラフと型を診断する。VS Code 拡張は `naxus.toml` の変更も監視する。
 - **編集中のファイル**はバッファから構文チェック。意味解析・import は **保存済みディスク**（他ファイルの未保存変更は反映されない）。
 
-## VS Code / Cursor
+## VSIX の作成と検証
 
-[`editors/vscode`](editors/vscode/) の拡張が `naxus-lsp` を起動する。開発時は `mise run build` 後、拡張の `server.path` で `../../target/debug/naxus-lsp` を指す。
+Node.js 24 と Python 3 を使います。配布物に Node.js やネイティブバイナリは含めません。
+
+```sh
+cd editors/vscode
+npm ci --ignore-scripts --no-audit --no-fund
+npm run package
+cd ../..
+python3 -B scripts/check-vsix.py
+python3 -B scripts/test-lsp.py target/debug/naxus-lsp ../naxus-compiler
+```
+
+macOS では VS Code と Cursor のアプリ本体に対しても試験できます。次のコマンドは一時ディレクトリに mise の SDK と VSIX を導入し、エディタごとに独立したプロファイルを使います。末尾に `code` または `cursor` を指定すると片方だけを実行できます。
+
+```sh
+python3 -B scripts/test-editor.py ../naxus-compiler/out/dist/naxus-0.1.0-preview.1-macos-arm64.tar.gz editors/vscode/naxus-0.1.0.vsix
+```
 
 ## 関連
 

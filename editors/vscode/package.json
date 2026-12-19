@@ -1,13 +1,15 @@
 {
   "name": "naxus",
-  "displayName": "naxus",
-  "description": "naxus (.nx) — LSP 診断",
+  "displayName": "Naxus",
+  "description": "Language support for Naxus — diagnostics, completion, definitions, hover and signature help.",
   "version": "0.1.0",
   "publisher": "naxus-lang",
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Programming Languages"],
+  "categories": [
+    "Programming Languages"
+  ],
   "activationEvents": [
     "onLanguage:naxus"
   ],
@@ -16,8 +18,18 @@
     "languages": [
       {
         "id": "naxus",
-        "aliases": ["naxus", "nx"],
-        "extensions": [".nx"]
+        "aliases": [
+          "Naxus",
+          "nx"
+        ],
+        "extensions": [
+          ".nx"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/naxus.svg",
+          "dark": "./icons/naxus.svg"
+        }
       }
     ],
     "grammars": [
@@ -28,27 +40,60 @@
       }
     ],
     "configuration": {
-      "title": "naxus",
+      "title": "Naxus",
       "properties": {
         "naxus.languageServerPath": {
           "type": "string",
           "default": "",
-          "description": "naxus-lsp バイナリのパス（空なら拡張同梱または PATH の naxus-lsp）"
+          "description": "Absolute naxus-lsp executable path. If empty, use the SDK selected by mise, then PATH.",
+          "scope": "resource"
         }
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "naxus.restartLanguageServer",
+        "title": "Naxus: Restart Language Server"
+      }
+    ]
   },
   "scripts": {
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "package": "vsce package"
+    "compile": "tsc -p ./ --noEmit && esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --target=node18 --outfile=out/extension.js",
+    "watch": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --target=node18 --outfile=out/extension.js --watch",
+    "package": "npm run compile && node notices.cjs && vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
     "typescript": "^5.0.0"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.0"
-  }
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/naxus-lang/naxus-lsp.git",
+    "directory": "editors/vscode"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Language servers only run in trusted workspaces.",
+      "restrictedConfigurations": [
+        "naxus.languageServerPath"
+      ]
+    }
+  },
+  "files": [
+    "out/extension.js",
+    "out/THIRD_PARTY.txt",
+    "icons/naxus.svg",
+    "syntaxes/naxus.tmLanguage.json",
+    "language-configuration.json",
+    "LICENSE",
+    "README.md"
+  ]
 }
