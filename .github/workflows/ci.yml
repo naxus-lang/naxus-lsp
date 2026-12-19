@@ -1,0 +1,73 @@
+name: LSP and VS Code
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  language-server:
+    name: LSP (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    defaults:
+      run:
+        working-directory: naxus-lsp
+    steps:
+      - name: Check out the language server
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: naxus-lsp
+          persist-credentials: false
+      - name: Check out the matching syntax crate and test fixtures
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: naxus-lang/naxus-compiler
+          ref: 2429de5d56dcf31d3499083b7491e2afa21a02c4
+          path: naxus-compiler
+          persist-credentials: false
+      - name: Install the Rust version from mise.toml
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("mise.toml", "rb"))["tools"]["rust"]["version"])')
+          rustup toolchain install "$version" --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+      - name: Build the server
+        run: cargo build --locked
+      - name: Test diagnostics and completions
+        run: cargo test --locked
+
+  extension:
+    name: VS Code extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run compile
+      - name: Check the extension entry point and grammars
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const manifest = require('./package.json');
+          require.resolve(manifest.main);
+          for (const grammar of manifest.contributes.grammars) {
+            JSON.parse(fs.readFileSync(grammar.path, 'utf8'));
+          }
+          JS

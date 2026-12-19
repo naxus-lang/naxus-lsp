@@ -32,6 +32,15 @@ mise run build
 
 バイナリ: `target/debug/naxus-lsp`（stdio で LSP）。
 
+## CI
+
+[GitHub Actions](https://github.com/naxus-lang/naxus-lsp/actions/workflows/ci.yml) はブランチへの push、プルリクエスト、手動実行で起動します。
+
+- macOS と Linux で `mise.toml` 指定の Rust を使い、`cargo build --locked` と `cargo test --locked` を実行します。
+- VS Code 拡張は Linux と Node.js 24 で `npm ci`、`npm run compile` を実行し、起動ファイルと TextMate 文法の JSON を確認します。
+
+CI でも `naxus-lsp` と `naxus-compiler` を同じ親ディレクトリに配置します。共有の解析器やテスト用サンプルを更新するときは、先にコンパイラの変更を push し、[ci.yml](.github/workflows/ci.yml) の `naxus-lang/naxus-compiler` の `ref` を対応するコミット ID に更新してください。
+
 ## プロジェクトモデル
 
 - コンパイラと同様、**`main.nx` をエントリ**に `load_program` → `resolve` → `check` する。

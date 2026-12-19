@@ -735,9 +735,11 @@ let b = a; console.log(b.id()); return 0.0; } }";
         let entry = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../naxus-compiler/")
             .join(rel);
-        if !entry.is_file() {
-            return;
-        }
+        assert!(
+            entry.is_file(),
+            "missing compiler fixture: {}",
+            entry.display()
+        );
         let root = find_project_root(&entry).expect("project root");
         assert!(root.join(MAIN_NX).is_file());
         let diags = analyze_project(&root.join(MAIN_NX));
