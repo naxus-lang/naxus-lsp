@@ -11,6 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 # 推奨レイアウト: naxus-docs/development/setup.md（sibling の naxus-compiler）
-naxus-syntax = { path = "../naxus-compiler/crates/naxus-syntax", features = ["editor"] }
+naxus-syntax = { path = "../naxus-compiler/rust-compiler/crates/naxus-syntax", features = ["editor"] }
 tokio = { version = "1", features = ["io-std", "macros", "rt-multi-thread", "time"] }
 tower-lsp = "0.20"

@@ -760,7 +760,9 @@ let b = a; console.log(b.id()); return 0.0; } }";
 fn nullable_assignment_uses_shared_diagnostic() {
     // Also allow a sibling Alpha checkout with the earlier tests/ layout.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../naxus-compiler");
-    let specs = if root.join("spec").is_dir() {
+    let specs = if root.join("rust-compiler/tests").is_dir() {
+        "rust-compiler/tests"
+    } else if root.join("spec").is_dir() {
         "spec"
     } else {
         "tests"

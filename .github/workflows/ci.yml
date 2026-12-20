@@ -34,6 +34,12 @@ jobs:
           ref: 328b7b0bf45943bc1309a7000a88419e71c53bd8
           path: naxus-compiler
           persist-credentials: false
+      - name: Resolve syntax in the pinned pre-migration compiler
+        run: |
+          if test ! -f ../naxus-compiler/rust-compiler/Cargo.toml; then
+            sed 's|../naxus-compiler/rust-compiler/crates/|../naxus-compiler/crates/|' Cargo.toml > Cargo.toml.new
+            mv Cargo.toml.new Cargo.toml
+          fi
       - name: Install the Rust version from mise.toml
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("mise.toml", "rb"))["tools"]["rust"]["version"])')
