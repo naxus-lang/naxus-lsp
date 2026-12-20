@@ -31,7 +31,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: naxus-lang/naxus-compiler
-          ref: 7fcfdb2958ba362c85e04e105738135ce6fefcc0
+          ref: 328b7b0bf45943bc1309a7000a88419e71c53bd8
           path: naxus-compiler
           persist-credentials: false
       - name: Install the Rust version from mise.toml
