@@ -153,6 +153,15 @@ def exercise(server, root, packages):
     loc = query("definition", app, changed, "1, v|alue")
     expected = len(changed.splitlines()[4].split("value")[0].encode("utf-16-le")) // 2
     assert loc[0]["range"]["start"]["character"] == expected, loc
+    # The saved line is shorter. Only the current buffer has this astral character.
+    broken = 'class App {\n  run() { let label = "𠮷"; let x = ; return 0.0; }\n}\n'
+    diagnostics.pop(app.as_uri(), None)
+    send("textDocument/didChange", dict(textDocument=dict(uri=app.as_uri(), version=4),
+                                        contentChanges=[dict(text=broken)]))
+    errors = wait(app)
+    assert len(errors) == 1, errors
+    assert errors[0]["range"] == dict(start=dict(line=1, character=36),
+                                      end=dict(line=1, character=37)), errors
     send("shutdown", None, True)
     send("exit", None)
 

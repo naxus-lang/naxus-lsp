@@ -21,8 +21,8 @@ use tower_lsp::lsp_types::{
 use tower_lsp::{Client, LanguageServer, LspService, Server};
 
 use crate::analyze::{
-    ProjectDiagnostic, analyze_project, analyze_source_text, diag_uri_and_lsp, path_to_uri,
-    resolve_main_nx, uri_to_path,
+    ProjectDiagnostic, analyze_project, analyze_source_text, path_to_uri, resolve_main_nx,
+    uri_to_path,
 };
 
 fn source_completions(

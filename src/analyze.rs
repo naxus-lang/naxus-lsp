@@ -1,6 +1,6 @@
 //! `naxus-syntax` から LSP 用診断を集める。
 
-use naxus_syntax::parse_source_file;
+use naxus_syntax::parser::Parser;
 use std::path::{Path, PathBuf};
 use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range, Url};
 
@@ -109,14 +109,14 @@ pub fn analyze_project(main_nx: &Path) -> Vec<ProjectDiagnostic> {
 
 /// 単一 `.nx` の構文チェック（バッファまたは `main.nx` 未検出時）。
 pub fn analyze_source_text(path: &Path, source: &str) -> Vec<ProjectDiagnostic> {
-    match parse_source_file(source) {
+    match Parser::new(source).and_then(|mut parser| parser.parse_source_file()) {
         Ok(_) => Vec::new(),
-        Err((line, msg)) => vec![ProjectDiagnostic {
+        Err(error) => vec![ProjectDiagnostic {
             file: path.to_path_buf(),
             severity: DiagnosticSeverity::ERROR,
-            line: (line > 0).then_some(line as u32),
-            column: None,
-            message: msg.to_string(),
+            line: Some(error.line as u32),
+            column: Some(error.column as u32),
+            message: error.message.to_owned(),
         }],
     }
 }
@@ -161,8 +161,13 @@ impl ProjectDiagnostic {
 }
 
 pub fn to_lsp_diagnostic(d: &ProjectDiagnostic) -> Diagnostic {
+    let source = std::fs::read_to_string(&d.file).unwrap_or_default();
+    to_lsp_for_source(d, &source)
+}
+
+pub(crate) fn to_lsp_for_source(d: &ProjectDiagnostic, source: &str) -> Diagnostic {
     Diagnostic {
-        range: project_range(d),
+        range: project_range(d, source),
         severity: Some(d.severity),
         code: None,
         code_description: None,
@@ -174,10 +179,9 @@ pub fn to_lsp_diagnostic(d: &ProjectDiagnostic) -> Diagnostic {
     }
 }
 
-fn project_range(d: &ProjectDiagnostic) -> Range {
+fn project_range(d: &ProjectDiagnostic, text: &str) -> Range {
     let line = d.line.unwrap_or(1).saturating_sub(1);
     let scalar = d.column.unwrap_or(1).saturating_sub(1) as usize;
-    let text = std::fs::read_to_string(&d.file).unwrap_or_default();
     let source = text.lines().nth(line as usize).unwrap_or("");
     let col = source
         .chars()
@@ -203,11 +207,6 @@ pub fn path_to_uri(path: &Path) -> Option<Url> {
 
 pub fn uri_to_path(uri: &Url) -> Option<PathBuf> {
     uri.to_file_path().ok()
-}
-
-pub fn diag_uri_and_lsp(d: &ProjectDiagnostic) -> Option<(Url, Diagnostic)> {
-    let uri = path_to_uri(&d.file)?;
-    Some((uri, to_lsp_diagnostic(d)))
 }
 
 #[cfg(test)]
@@ -257,6 +256,16 @@ mod tests {
             "{missing:?}"
         );
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn unsaved_syntax_error_uses_the_buffer_for_utf16_offsets() {
+        let source = "class App {\n  run() { let label = \"𠮷\"; let x = ; return 0.0; }\n}\n";
+        let reports = analyze_source_text(Path::new("unsaved/main.nx"), source);
+        assert_eq!(reports.len(), 1);
+        let diag = to_lsp_for_source(&reports[0], source);
+        assert_eq!(diag.range.start, Position::new(1, 36));
+        assert_eq!(diag.range.end, Position::new(1, 37));
     }
 
     #[test]
@@ -749,8 +758,16 @@ let b = a; console.log(b.id()); return 0.0; } }";
 
 #[test]
 fn nullable_assignment_uses_shared_diagnostic() {
-    let main = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../naxus-compiler/tests/fixtures/nullable-assignment/main.nx");
+    // The compiler revision pinned by LSP CI predates the spec/ layout.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../naxus-compiler");
+    let specs = if root.join("spec").is_dir() {
+        "spec"
+    } else {
+        "tests"
+    };
+    let main = root
+        .join(specs)
+        .join("fixtures/nullable-assignment/main.nx");
     let diagnostics = analyze_project(&main);
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert!(

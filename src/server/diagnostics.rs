@@ -53,7 +53,11 @@ fn collect(buffers: &HashMap<Url, String>, roots: &[PathBuf]) -> Results {
     }
     reports.retain(|d| !overlays.contains_key(&d.file));
     for d in reports.into_iter().chain(overlays.into_values().flatten()) {
-        if let Some((uri, diag)) = diag_uri_and_lsp(&d) {
+        if let Some(uri) = path_to_uri(&d.file) {
+            let diag = match buffers.get(&uri) {
+                Some(source) => crate::analyze::to_lsp_for_source(&d, source),
+                None => crate::analyze::to_lsp_diagnostic(&d),
+            };
             let values = result.entry(uri).or_default();
             if !values.contains(&diag) {
                 values.push(diag)
