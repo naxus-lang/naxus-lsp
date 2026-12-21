@@ -19,8 +19,13 @@ fn bundled(executable: &Path) -> Option<PathBuf> {
     // Only the development SDK opts in. Never discover an executable by
     // walking up from an open document or from the current working directory.
     let bin = executable.parent()?;
-    let marker = bin.parent()?.join("lib/naxus-editor-v1");
-    marker.is_file().then(|| bin.join("naxus"))
+    let lib = bin.parent()?.join("lib");
+    if lib.join("naxus-editor-v2").is_file() {
+        return Some(bin.join("naxus-editor"));
+    }
+    lib.join("naxus-editor-v1")
+        .is_file()
+        .then(|| bin.join("naxus"))
 }
 
 pub(super) fn analyzer() -> Option<PathBuf> {
@@ -417,6 +422,20 @@ mod tests {
         drop(writer);
         let deadline = Instant::now() + Duration::from_secs(1);
         assert_eq!(read_output(reader, deadline).unwrap(), response);
+    }
+
+    #[test]
+    fn dedicated_editor_takes_precedence_even_when_missing() {
+        let snapshot = Snapshot::new().unwrap();
+        let server = snapshot.0.join("bin/naxus-lsp");
+        let lib = snapshot.0.join("lib");
+        fs::create_dir(&lib).unwrap();
+        fs::write(lib.join("naxus-editor-v1"), "").unwrap();
+        fs::write(lib.join("naxus-editor-v2"), "").unwrap();
+        assert_eq!(
+            bundled(&server),
+            Some(server.with_file_name("naxus-editor"))
+        );
     }
 
     #[test]

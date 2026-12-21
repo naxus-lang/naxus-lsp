@@ -12,17 +12,18 @@ Naxus 用の言語サーバーと VS Code・Cursor 用の拡張です。言語�
 
 ### M25.8 の開発 SDK
 
-開発 SDK では `lib/naxus-editor-v1` を目印に、サーバーと同じ `bin` にある
-`naxus editor` で解析します。公開 SDK の既定は引き続き Rust 版です。
-単体の LSP から試す場合は、開発 SDK の CLI の絶対パスを指定できます。
+開発 SDK の `lib/naxus-editor-v2` を検出した場合、要求ごとに同じ SDK の `bin/naxus-editor` を起動します。通常 CLI の `naxus editor` と同じ Naxus コードでプロジェクトを読み、診断と問い合わせに応答します。旧開発 SDK の `lib/naxus-editor-v1` では引き続き `bin/naxus` を使います。公開 SDK の既定は Rust 版です。
+
+単体のサーバーでは `NAXUS_ANALYZER` でどちらの実行ファイルも指定できます。
 
 ```sh
 mise run build
+NAXUS_ANALYZER="$sdk/bin/naxus-editor" python3 -B scripts/test-lsp.py target/debug/naxus-lsp "$sdk"
 NAXUS_ANALYZER="$sdk/bin/naxus" python3 -B scripts/test-lsp.py target/debug/naxus-lsp "$sdk"
 ```
 
 開発 SDK では同梱版を優先します。解析に失敗した場合、別の解析器に切り替えません。
-要求ごとに CLI を起動し、環境変数は `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`、`LC_CTYPE`、`SystemRoot` のうち設定済みのものを渡します。パッケージの参照先は CLI 自身の SDK から決まります。
+環境変数は `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`、`LC_CTYPE`、`SystemRoot` のうち設定済みのものを渡します。パッケージの参照先は解析器自身の SDK から決まります。
 編集中の内容は権限を制限した一時ディレクトリへ保存し、元のパスと組にしてコンパイラへ渡します。
 解析器が扱う Unicode スカラー位置と LSP の UTF-16 位置はサーバーで変換します。
 未保存の依存先を含む定義移動、入力途中の補完、ホバー、引数ヒント、診断を

@@ -157,8 +157,12 @@ def exercise(server, root, packages):
     expected = len(changed.splitlines()[4].split("value")[0].encode("utf-16-le")) // 2
     assert loc[0]["range"]["start"]["character"] == expected, loc
     analyzer = os.environ.get("NAXUS_ANALYZER")
-    if (binary.parents[1] / "lib/naxus-editor-v1").is_file():
+    if any((binary.parents[1] / f"lib/naxus-editor-{v}").is_file() for v in ("v1", "v2")):
         analyzer = binary.with_name("naxus")
+    elif analyzer and Path(analyzer).name == "naxus-editor":
+        # The isolated editor only serves the editor protocol. Compare its
+        # diagnostics with the public check command in the same SDK.
+        analyzer = Path(analyzer).with_name("naxus")
     if analyzer:
         # Two dirty documents participate in a single compiler graph. Never
         # write the buffer into the workspace to satisfy a navigation query.
