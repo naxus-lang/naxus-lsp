@@ -104,8 +104,24 @@ impl Overlays {
         let output = Stdio::from(std::os::fd::OwnedFd::from(writer));
         #[cfg(not(unix))]
         let output = Stdio::piped();
-        let mut child = Command::new(bin)
-            .env_remove("NAXUS_SDK")
+        let mut command = Command::new(bin);
+        // Editor requests use an absolute executable and resolve packages in
+        // its own SDK. Keep the workspace's build settings out of the child.
+        command.env_clear();
+        for key in [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "LANG",
+            "LC_ALL",
+            "LC_CTYPE",
+            "SystemRoot",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        let mut child = command
             .arg("editor")
             .arg(file)
             .arg(mode)
@@ -115,6 +131,9 @@ impl Overlays {
             .stdout(output)
             .stderr(Stdio::null())
             .spawn()?;
+        // Command retains its copy of the socket until dropped. EOF must
+        // depend only on the writer in the child.
+        drop(command);
         let deadline = Instant::now() + Duration::from_secs(30);
         #[cfg(unix)]
         let data = read_output(reader, deadline);
@@ -152,7 +171,15 @@ fn read_output(
         if left.is_zero() {
             return Err(timed_out());
         }
-        reader.set_read_timeout(Some(left))?;
+        if let Err(error) = reader.set_read_timeout(Some(left)) {
+            // On Darwin the peer can close between reads. SO_RCVTIMEO then
+            // returns EINVAL even with unread data. Drain through EOF without
+            // risking an unbounded read if the error had another cause.
+            if error.kind() != io::ErrorKind::InvalidInput {
+                return Err(error);
+            }
+            reader.set_nonblocking(true)?;
+        }
         match reader.read(&mut block) {
             Ok(0) => break,
             Ok(n) if n + data.len() <= MAX_OUTPUT => data.extend_from_slice(&block[..n]),
@@ -379,6 +406,18 @@ pub(super) fn diagnostics(bin: &Path, buffers: &Buffers) -> HashMap<Url, Vec<Dia
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn analyzer_output_survives_peer_close_before_read() {
+        use std::io::Write;
+        let (reader, mut writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        let response = "symbol\nmethod\nequal\n";
+        writer.write_all(response.as_bytes()).unwrap();
+        drop(writer);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        assert_eq!(read_output(reader, deadline).unwrap(), response);
+    }
 
     #[test]
     fn bundled_analyzer_never_falls_back_when_the_cli_is_missing() {

@@ -22,6 +22,7 @@ NAXUS_ANALYZER="$sdk/bin/naxus" python3 -B scripts/test-lsp.py target/debug/naxu
 ```
 
 開発 SDK では同梱版を優先します。解析に失敗した場合、別の解析器に切り替えません。
+要求ごとに CLI を起動し、環境変数は `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`、`LC_CTYPE`、`SystemRoot` のうち設定済みのものを渡します。パッケージの参照先は CLI 自身の SDK から決まります。
 編集中の内容は権限を制限した一時ディレクトリへ保存し、元のパスと組にしてコンパイラへ渡します。
 解析器が扱う Unicode スカラー位置と LSP の UTF-16 位置はサーバーで変換します。
 未保存の依存先を含む定義移動、入力途中の補完、ホバー、引数ヒント、診断を
