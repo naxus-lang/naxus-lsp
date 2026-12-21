@@ -58,65 +58,168 @@ impl Snapshot {
             }
         }
     }
+}
+
+// No temporary directory is needed for saved files. Build one overlay set
+// per diagnostic pass, keeping it alive until all requests finish.
+#[derive(Default)]
+struct Overlays {
+    dir: Option<Snapshot>,
+    paths: Vec<PathBuf>,
+}
+
+impl Overlays {
+    fn prepare(buffers: &Buffers) -> io::Result<Self> {
+        let mut result = Self::default();
+        for (i, (uri, text)) in buffers.iter().enumerate() {
+            let Some(original) = uri_to_path(uri) else {
+                continue;
+            };
+            if !original.is_file() || fs::read(&original).as_deref().ok() == Some(text.as_bytes()) {
+                continue;
+            }
+            if result.dir.is_none() {
+                result.dir = Some(Snapshot::new()?);
+            }
+            let overlay = result.dir.as_ref().unwrap().0.join(i.to_string());
+            fs::write(&overlay, text)?;
+            result.paths.extend([original, overlay]);
+        }
+        Ok(result)
+    }
+
     fn run(
         &self,
         bin: &Path,
         file: &Path,
-        buffers: &Buffers,
         mode: &str,
         cursor: usize,
     ) -> io::Result<(bool, String)> {
         if !bin.is_absolute() {
             return Err(io::Error::other("NAXUS_ANALYZER must be an absolute path"));
         }
-        let output = self.0.join("output");
-        let mut command = Command::new(bin);
-        // The compiler locates the SDK relative to its own executable.
-        command.env_remove("NAXUS_SDK");
-        command
+        #[cfg(unix)]
+        let (reader, writer) = std::os::unix::net::UnixStream::pair()?;
+        #[cfg(unix)]
+        let output = Stdio::from(std::os::fd::OwnedFd::from(writer));
+        #[cfg(not(unix))]
+        let output = Stdio::piped();
+        let mut child = Command::new(bin)
+            .env_remove("NAXUS_SDK")
             .arg("editor")
             .arg(file)
             .arg(mode)
-            .arg(cursor.to_string());
-        for (i, (uri, text)) in buffers.iter().enumerate() {
-            let Some(original) = uri_to_path(uri) else {
-                continue;
-            };
-            if !original.is_file() || fs::read_to_string(&original).as_ref().ok() == Some(text) {
-                continue;
-            }
-            let overlay = self.0.join(i.to_string());
-            fs::write(&overlay, text)?;
-            command.arg(original).arg(overlay);
-        }
-        let mut child = command
+            .arg(cursor.to_string())
+            .args(&self.paths)
             .stdin(Stdio::null())
-            .stdout(fs::File::create(&output)?)
+            .stdout(output)
             .stderr(Stdio::null())
             .spawn()?;
-        let start = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break status;
-            }
-            if start.elapsed() > Duration::from_secs(30) {
-                let _ = child.kill();
-                let _ = child.wait();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        #[cfg(unix)]
+        let data = read_output(reader, deadline);
+        #[cfg(not(unix))]
+        let data = read_output(&mut child, deadline);
+        let result = data.and_then(|data| finish(&mut child, deadline, data));
+        if result.is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        result
+    }
+}
+
+// Drain stdout as the child writes it. Waiting for the process first could
+// deadlock on a large completion list. One deadline covers EOF and exit.
+const MAX_OUTPUT: usize = 16 * 1024 * 1024;
+
+fn timed_out() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "Naxus analysis timed out")
+}
+
+#[cfg(unix)]
+fn read_output(
+    mut reader: std::os::unix::net::UnixStream,
+    deadline: Instant,
+) -> io::Result<String> {
+    use std::io::Read;
+    let mut data = Vec::new();
+    let mut block = [0; 8192];
+    loop {
+        let left = deadline
+            .checked_duration_since(Instant::now())
+            .ok_or_else(timed_out)?;
+        if left.is_zero() {
+            return Err(timed_out());
+        }
+        reader.set_read_timeout(Some(left))?;
+        match reader.read(&mut block) {
+            Ok(0) => break,
+            Ok(n) if n + data.len() <= MAX_OUTPUT => data.extend_from_slice(&block[..n]),
+            Ok(_) => {
                 return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "Naxus analysis timed out",
+                    io::ErrorKind::InvalidData,
+                    "oversize analyzer output",
                 ));
             }
-            // Keep short editor queries responsive. Back off for large projects
-            // so the blocking worker does not poll rapidly for the full timeout.
-            let interval = if start.elapsed() < Duration::from_millis(20) {
-                Duration::from_micros(500)
-            } else {
-                Duration::from_millis(5)
-            };
-            std::thread::sleep(interval);
-        };
-        Ok((status.success(), fs::read_to_string(output)?))
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Err(timed_out()),
+            Err(e) => return Err(e),
+        }
+    }
+    String::from_utf8(data).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+#[cfg(not(unix))]
+fn read_output(child: &mut std::process::Child, deadline: Instant) -> io::Result<String> {
+    use std::io::Read;
+    use std::sync::mpsc;
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("missing analyzer output"))?;
+    let (tx, rx) = mpsc::sync_channel(1);
+    std::thread::Builder::new().spawn(move || {
+        let mut data = String::new();
+        let result = stdout.take(MAX_OUTPUT as u64 + 1).read_to_string(&mut data);
+        let _ = tx.send(result.map(|_| data));
+    })?;
+
+    let data = rx
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .map_err(|error| match error {
+            mpsc::RecvTimeoutError::Timeout => timed_out(),
+            _ => io::Error::other("analyzer output disconnected"),
+        })??;
+    if data.len() > MAX_OUTPUT {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "oversize analyzer output",
+        ));
+    }
+    Ok(data)
+}
+
+fn finish(
+    child: &mut std::process::Child,
+    deadline: Instant,
+    data: String,
+) -> io::Result<(bool, String)> {
+    let mut spins = 0;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok((status.success(), data));
+        }
+        if Instant::now() >= deadline {
+            return Err(timed_out());
+        }
+        if spins < 4 {
+            spins += 1;
+            std::thread::yield_now();
+        } else {
+            std::thread::sleep(Duration::from_micros(250));
+        }
     }
 }
 
@@ -150,9 +253,9 @@ pub(super) fn query(
         Query::Inspect => "inspect",
         Query::Call => "call",
     };
-    let (ok, data) = Snapshot::new()
+    let (ok, data) = Overlays::prepare(buffers)
         .ok()?
-        .run(bin, file, buffers, mode, cursor)
+        .run(bin, file, mode, cursor)
         .ok()?;
     if !ok {
         return None;
@@ -238,20 +341,24 @@ fn reports(file: &Path, data: &str, buffers: &Buffers) -> Vec<ProjectDiagnostic>
 }
 pub(super) fn diagnostics(bin: &Path, buffers: &Buffers) -> HashMap<Url, Vec<Diagnostic>> {
     let mut result = HashMap::<Url, Vec<Diagnostic>>::new();
+    let overlays = Overlays::prepare(buffers);
     for uri in buffers.keys() {
         let Some(file) = uri_to_path(uri) else {
             continue;
         };
         result.entry(uri.clone()).or_default();
-        let issues =
-            match Snapshot::new().and_then(|s| s.run(bin, &file, buffers, "diagnostics", 0)) {
-                Ok((true, _)) => continue,
-                Ok((false, data)) => reports(&file, &data, buffers),
-                Err(e) => vec![ProjectDiagnostic::opaque(
-                    &file,
-                    format!("Naxus analyzer: {e}"),
-                )],
-            };
+        let issues = match overlays
+            .as_ref()
+            .map_err(|e| io::Error::new(e.kind(), e.to_string()))
+            .and_then(|s| s.run(bin, &file, "diagnostics", 0))
+        {
+            Ok((true, _)) => continue,
+            Ok((false, data)) => reports(&file, &data, buffers),
+            Err(e) => vec![ProjectDiagnostic::opaque(
+                &file,
+                format!("Naxus analyzer: {e}"),
+            )],
+        };
         for issue in issues {
             let Some(target) = path_to_uri(&issue.file) else {
                 continue;
