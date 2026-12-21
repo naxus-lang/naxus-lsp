@@ -10,6 +10,24 @@ Naxus 用の言語サーバーと VS Code・Cursor 用の拡張です。言語�
 
 拡張は `naxus.languageServerPath` の絶対パスを優先し、未設定時はフォルダーごとに `mise which naxus` の隣の `naxus-lsp` を使います。mise で CLI が見つからない場合は PATH を検索します。SDK を更新したら「Naxus: Restart Language Server」を実行してください。起動先は「出力」の Naxus で確認できます。
 
+### M25.8 の開発 SDK
+
+開発 SDK では `lib/naxus-editor-v1` を目印に、サーバーと同じ `bin` にある
+`naxus editor` で解析します。公開 SDK の既定は引き続き Rust 版です。
+単体の LSP から試す場合は、開発 SDK の CLI の絶対パスを指定できます。
+
+```sh
+mise run build
+NAXUS_ANALYZER="$sdk/bin/naxus" python3 -B scripts/test-lsp.py target/debug/naxus-lsp "$sdk"
+```
+
+開発 SDK では同梱版を優先します。解析に失敗した場合、別の解析器に切り替えません。
+編集中の内容は権限を制限した一時ディレクトリへ保存し、元のパスと組にしてコンパイラへ渡します。
+解析器が扱う Unicode スカラー位置と LSP の UTF-16 位置はサーバーで変換します。
+未保存の依存先を含む定義移動、入力途中の補完、ホバー、引数ヒント、診断を
+[標準入出力試験](scripts/test-lsp.py)で確認できます。詳細は
+[共通解析の検証](https://github.com/naxus-lang/naxus-docs/blob/main/compiler/self-hosting.md)を参照してください。
+
 ### M25.4 の対応範囲
 
 - 定義へ移動（F12）、ホバー、ドット補完、メソッドの引数ヒントに対応しています。対象は直接 import した型、DI で受け取った依存先、メソッド、フィールド、引数、ローカル変数です。

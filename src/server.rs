@@ -1,6 +1,7 @@
 //! Language server for Naxus. Queries use the shared compiler front end.
 mod diagnostics;
 mod navigation;
+mod shared;
 use naxus_syntax::editor::Query;
 use tower_lsp::lsp_types::{
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams, MarkedString,

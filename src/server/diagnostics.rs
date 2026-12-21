@@ -14,6 +14,9 @@ pub(super) struct Diagnostics {
     published: tokio::sync::Mutex<Results>,
 }
 fn collect(buffers: &HashMap<Url, String>, roots: &[PathBuf]) -> Results {
+    if let Some(bin) = shared::analyzer() {
+        return shared::diagnostics(&bin, buffers);
+    }
     let mut mains = HashSet::new();
     let mut reports = vec![];
     let mut overlays = HashMap::new();

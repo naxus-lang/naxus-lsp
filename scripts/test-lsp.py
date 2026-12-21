@@ -1,5 +1,6 @@
 """Exercise a real stdio language server, including installed SDK discovery."""
 import json
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -23,8 +24,10 @@ service = """class GreetingService {
   choose(id: int, other: string): string { return other; }
 }
 """
-suite = """import { Test, Expect } from '@naxus/test';
+suite = """import { Test, Expect, Mock } from '@naxus/test';
+import { GreetingService } from '@app/greeting-service';
 class GreetingServiceTest {
+  constructor(@Mock() private greeting: GreetingService) {}
   @Test() checks() { Expect.equal(1, 1); }
 }
 """
@@ -153,10 +156,55 @@ def exercise(server, root, packages):
     loc = query("definition", app, changed, "1, v|alue")
     expected = len(changed.splitlines()[4].split("value")[0].encode("utf-16-le")) // 2
     assert loc[0]["range"]["start"]["character"] == expected, loc
+    analyzer = os.environ.get("NAXUS_ANALYZER")
+    if (binary.parents[1] / "lib/naxus-editor-v1").is_file():
+        analyzer = binary.with_name("naxus")
+    if analyzer:
+        # Two dirty documents participate in a single compiler graph. Never
+        # write the buffer into the workspace to satisfy a navigation query.
+        shifted = "\n" + service
+        send("textDocument/didOpen", dict(textDocument=dict(
+            uri=dep.as_uri(), text=shifted, languageId="naxus", version=2)))
+        loc = query("definition", app, changed, "greeting.t|ext")
+        assert loc[0]["range"]["start"]["line"] == 2, loc
+        incomplete = changed.replace("this.greeting.text()", "this.greeting.")
+        send("textDocument/didChange", dict(textDocument=dict(uri=app.as_uri(), version=4),
+                                            contentChanges=[dict(text=incomplete)]))
+        assert labels(app, incomplete, "this.greeting.|;") == {"text", "choose"}
+        send("textDocument/didChange", dict(textDocument=dict(uri=app.as_uri(), version=5),
+                                            contentChanges=[dict(text=changed)]))
+        invalid = shifted.replace('return "Hello";', 'let x = "𠮷"; return ;')
+        diagnostics.pop(dep.as_uri(), None)
+        send("textDocument/didChange", dict(textDocument=dict(uri=dep.as_uri(), version=3),
+                                            contentChanges=[dict(text=invalid)]))
+        while not diagnostics.get(dep.as_uri()):
+            read()
+        index = invalid.index("return ;") + len("return ")
+        column = len(invalid[:index].splitlines()[-1].encode("utf-16-le")) // 2
+        at = diagnostics[dep.as_uri()][0]["range"]["start"]
+        assert at == dict(line=2, character=column), at
+        assert dep.read_text() == service and app.read_text() == main
+        send("textDocument/didClose", dict(textDocument=dict(uri=dep.as_uri())))
+        semantic = 'class App {\n  run() { let tag = "𠮷"; return missing; }\n}\n'
+        with tempfile.TemporaryDirectory() as scratch:
+            other = Path(scratch) / "main.nx"
+            other.write_text(semantic)
+            cli = subprocess.run([analyzer, "check", other], text=True, capture_output=True)
+            assert cli.returncode == 1, cli
+            _, row, scalar, message = cli.stdout.splitlines()
+        diagnostics.pop(app.as_uri(), None)
+        send("textDocument/didChange", dict(textDocument=dict(uri=app.as_uri(), version=6),
+                                            contentChanges=[dict(text=semantic)]))
+        while not diagnostics.get(app.as_uri()) or diagnostics[app.as_uri()][0]["message"] != message:
+            read()
+        first = diagnostics[app.as_uri()][0]
+        prefix = semantic.splitlines()[int(row) - 1][:int(scalar) - 1]
+        assert first["range"]["start"] == dict(line=int(row) - 1, character=len(prefix.encode("utf-16-le")) // 2)
+        assert app.read_text() == main
     # The saved line is shorter. Only the current buffer has this astral character.
     broken = 'class App {\n  run() { let label = "𠮷"; let x = ; return 0.0; }\n}\n'
     diagnostics.pop(app.as_uri(), None)
-    send("textDocument/didChange", dict(textDocument=dict(uri=app.as_uri(), version=4),
+    send("textDocument/didChange", dict(textDocument=dict(uri=app.as_uri(), version=7),
                                         contentChanges=[dict(text=broken)]))
     errors = wait(app)
     assert len(errors) == 1, errors
