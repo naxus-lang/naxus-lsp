@@ -26,6 +26,8 @@ impl Backend {
     ) -> Option<(Answer, Vec<CompletionItem>)> {
         let uri = params.text_document.uri;
         let file = uri_to_path(&uri)?;
+        let caller = Arc::new(());
+        let snapshot = shared::SnapshotId::capture(&self.diagnostics, &caller);
         let buffers = self.open_buffers.read().await.clone();
         let text = buffers.get(&uri)?.clone();
         let roots = self.workspaces.read().await.clone();
@@ -33,7 +35,8 @@ impl Backend {
             let offset = offset(&text, params.position)?;
             if let Some(bin) = shared::analyzer() {
                 let cursor = text.get(..offset)?.chars().count();
-                return shared::query(&bin, &file, &buffers, cursor, kind).map(|a| (a, vec![]));
+                return shared::query(&bin, &file, &buffers, cursor, kind, &snapshot)
+                    .map(|a| (a, vec![]));
             }
             let main = resolve_main_nx(&file, &roots);
             let builtin = if kind == Query::Complete {

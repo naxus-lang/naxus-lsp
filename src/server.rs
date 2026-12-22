@@ -262,6 +262,11 @@ impl LanguageServer for Backend {
     async fn initialized(&self, _: tower_lsp::lsp_types::InitializedParams) {}
 
     async fn shutdown(&self) -> tower_lsp::jsonrpc::Result<()> {
+        self.diagnostics
+            .generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        #[cfg(unix)]
+        self.diagnostics.workers.stop();
         Ok(())
     }
 

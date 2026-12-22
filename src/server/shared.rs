@@ -15,6 +15,53 @@ use std::{
 use tower_lsp::lsp_types::Diagnostic;
 type Buffers = HashMap<Url, String>;
 
+#[cfg(unix)]
+pub(super) mod daemon;
+
+// The revision covers all open buffers, including dirty dependencies.
+// Dropping the async caller cancels the blocking request.
+pub(super) struct SnapshotId {
+    state: Arc<diagnostics::Diagnostics>,
+    version: u64,
+    caller: std::sync::Weak<()>,
+}
+
+impl SnapshotId {
+    pub(super) fn capture(state: &Arc<diagnostics::Diagnostics>, caller: &Arc<()>) -> Self {
+        Self {
+            state: state.clone(),
+            version: state.generation.load(Ordering::SeqCst),
+            caller: Arc::downgrade(caller),
+        }
+    }
+
+    pub(super) fn stale(&self) -> bool {
+        self.caller.upgrade().is_none()
+            || self.version != self.state.generation.load(Ordering::SeqCst)
+    }
+}
+
+fn command(bin: &Path) -> Command {
+    let mut command = Command::new(bin);
+    // Editor requests use an absolute executable and resolve packages in
+    // its own SDK. Keep the workspace's build settings out of the child.
+    command.env_clear();
+    for key in [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "SystemRoot",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+    command
+}
+
 fn bundled(executable: &Path) -> Option<PathBuf> {
     // Only the development SDK opts in. Never discover an executable by
     // walking up from an open document or from the current working directory.
@@ -99,9 +146,17 @@ impl Overlays {
         file: &Path,
         mode: &str,
         cursor: usize,
+        snapshot: &SnapshotId,
     ) -> io::Result<(bool, String)> {
         if !bin.is_absolute() {
             return Err(io::Error::other("NAXUS_ANALYZER must be an absolute path"));
+        }
+        #[cfg(unix)]
+        if let Some(result) = daemon::run(bin, file, mode, cursor, &self.paths, snapshot) {
+            return Ok(result);
+        }
+        if snapshot.stale() {
+            return Err(io::ErrorKind::Interrupted.into());
         }
         #[cfg(unix)]
         let (reader, writer) = std::os::unix::net::UnixStream::pair()?;
@@ -109,23 +164,7 @@ impl Overlays {
         let output = Stdio::from(std::os::fd::OwnedFd::from(writer));
         #[cfg(not(unix))]
         let output = Stdio::piped();
-        let mut command = Command::new(bin);
-        // Editor requests use an absolute executable and resolve packages in
-        // its own SDK. Keep the workspace's build settings out of the child.
-        command.env_clear();
-        for key in [
-            "PATH",
-            "HOME",
-            "TMPDIR",
-            "LANG",
-            "LC_ALL",
-            "LC_CTYPE",
-            "SystemRoot",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
+        let mut command = command(bin);
         let mut child = command
             .arg("editor")
             .arg(file)
@@ -279,6 +318,7 @@ pub(super) fn query(
     buffers: &Buffers,
     cursor: usize,
     kind: Query,
+    snapshot: &SnapshotId,
 ) -> Option<Answer> {
     let mode = match kind {
         Query::Complete => "complete",
@@ -287,9 +327,9 @@ pub(super) fn query(
     };
     let (ok, data) = Overlays::prepare(buffers)
         .ok()?
-        .run(bin, file, mode, cursor)
+        .run(bin, file, mode, cursor, snapshot)
         .ok()?;
-    if !ok {
+    if !ok || snapshot.stale() {
         return None;
     }
     let mut answer = Answer::default();
@@ -371,7 +411,11 @@ fn reports(file: &Path, data: &str, buffers: &Buffers) -> Vec<ProjectDiagnostic>
     }
     items
 }
-pub(super) fn diagnostics(bin: &Path, buffers: &Buffers) -> HashMap<Url, Vec<Diagnostic>> {
+pub(super) fn diagnostics(
+    bin: &Path,
+    buffers: &Buffers,
+    snapshot: &SnapshotId,
+) -> HashMap<Url, Vec<Diagnostic>> {
     let mut result = HashMap::<Url, Vec<Diagnostic>>::new();
     let overlays = Overlays::prepare(buffers);
     for uri in buffers.keys() {
@@ -382,7 +426,7 @@ pub(super) fn diagnostics(bin: &Path, buffers: &Buffers) -> HashMap<Url, Vec<Dia
         let issues = match overlays
             .as_ref()
             .map_err(|e| io::Error::new(e.kind(), e.to_string()))
-            .and_then(|s| s.run(bin, &file, "diagnostics", 0))
+            .and_then(|s| s.run(bin, &file, "diagnostics", 0, snapshot))
         {
             Ok((true, _)) => continue,
             Ok((false, data)) => reports(&file, &data, buffers),
@@ -451,7 +495,9 @@ mod tests {
         fs::write(&file, "saved").unwrap();
         let uri = path_to_uri(&file).unwrap();
         let buffers = HashMap::from([(uri.clone(), "unsaved".to_owned())]);
-        let issues = diagnostics(&compiler, &buffers);
+        let caller = Arc::new(());
+        let snapshot = SnapshotId::capture(&Default::default(), &caller);
+        let issues = diagnostics(&compiler, &buffers, &snapshot);
         assert!(issues[&uri][0].message.starts_with("Naxus analyzer:"));
         assert_eq!(fs::read_to_string(file).unwrap(), "saved");
     }

@@ -10,12 +10,18 @@ type Results = HashMap<Url, Vec<Diagnostic>>;
 
 #[derive(Default)]
 pub(super) struct Diagnostics {
-    generation: AtomicU64,
+    pub(super) generation: AtomicU64,
+    #[cfg(unix)]
+    pub(super) workers: shared::daemon::Pool,
     published: tokio::sync::Mutex<Results>,
 }
-fn collect(buffers: &HashMap<Url, String>, roots: &[PathBuf]) -> Results {
+fn collect(
+    buffers: &HashMap<Url, String>,
+    roots: &[PathBuf],
+    snapshot: &shared::SnapshotId,
+) -> Results {
     if let Some(bin) = shared::analyzer() {
-        return shared::diagnostics(&bin, buffers);
+        return shared::diagnostics(&bin, buffers, snapshot);
     }
     let mut mains = HashSet::new();
     let mut reports = vec![];
@@ -87,9 +93,12 @@ impl Backend {
             if stale() {
                 return;
             }
+            let caller = Arc::new(());
+            let snapshot = shared::SnapshotId::capture(&server.diagnostics, &caller);
             let buffers = server.open_buffers.read().await.clone();
             let roots = server.workspaces.read().await.clone();
-            let Ok(current) = tokio::task::spawn_blocking(move || collect(&buffers, &roots)).await
+            let Ok(current) =
+                tokio::task::spawn_blocking(move || collect(&buffers, &roots, &snapshot)).await
             else {
                 return;
             };

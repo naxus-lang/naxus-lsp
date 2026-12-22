@@ -12,7 +12,9 @@ Naxus 用の言語サーバーと VS Code・Cursor 用の拡張です。言語�
 
 ### M25.8 の開発 SDK
 
-開発 SDK の `lib/naxus-editor-v2` を検出した場合、要求ごとに同じ SDK の `bin/naxus-editor` を起動します。通常 CLI の `naxus editor` と同じ Naxus コードでプロジェクトを読み、診断と問い合わせに応答します。旧開発 SDK の `lib/naxus-editor-v1` では引き続き `bin/naxus` を使います。公開 SDK の既定は Rust 版です。
+開発 SDK の `lib/naxus-editor-v2` を検出した場合、既定では要求ごとに同じ SDK の `bin/naxus-editor` を起動します。通常 CLI の `naxus editor` と同じ Naxus コードでプロジェクトを読み、診断と問い合わせに応答します。旧開発 SDK の `lib/naxus-editor-v1` では引き続き `bin/naxus` を使います。公開 SDK の既定は Rust 版です。
+
+macOS の開発 SDK で `lib/naxus-daemon-v1` がある場合、LSP 起動時に `NAXUS_DAEMON=fresh` で常駐のみ、`NAXUS_DAEMON=reuse` で字句・構文解析結果の再利用も試せます。プロジェクト単位で最大 4 子プロセスを保持し、要求を直列化します。未保存の依存先を含む編集世代が進むと古い結果を破棄します。通信に失敗すると同じ SDK の単発版で再試行し、次の要求で子を起動し直します。
 
 単体のサーバーでは `NAXUS_ANALYZER` でどちらの実行ファイルも指定できます。
 
