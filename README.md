@@ -1,5 +1,7 @@
 # naxus-lsp
 
+[Report an issue / 不具合・改善の報告](https://github.com/naxus-lang/naxus-docs/issues) · 公開できる最小例と対象リポジトリを記載してください。
+
 Naxus 用の言語サーバーと VS Code・Cursor 用の拡張です。言語の解析は [naxus-compiler](https://github.com/naxus-lang/naxus-compiler) と同じ `naxus-syntax` を使用します。
 
 ## VS Code / Cursor で使う
